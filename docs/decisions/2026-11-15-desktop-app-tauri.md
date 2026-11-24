@@ -59,7 +59,37 @@ the backend (#585), container-free sidecars (#586), backup before update (#588),
 sidecars and Chromium download (#589), the Enable Banking callback (#590), signing and updates
 (#591).
 
+## Measured on Windows 11 (2026-11-24)
+
+First Windows build of the shell, on the real app (JRE 21, PostgreSQL 16.16, no sidecar):
+
+- **Installer:** `Picsou_1.1.0_x64-setup.exe`, 170 MB (NSIS, per-user, no admin rights). Almost all of
+  it is the JRE and the PostgreSQL binaries; the shell itself is a few MB.
+- **Start:** window ready in 27 s on the first start (cluster creation and Flyway migrations),
+  16 s on a restart after a hard kill.
+- **Idle memory:** the backend JVM holds about 550 MB (`-Xmx768m`). A total for the whole stack
+  was not recorded: the measure included every WebView2 process of the machine, so it was not
+  reliable. To be redone on a clean session.
+- **Hard kill:** ending `picsou-desktop.exe` from outside leaves no `java.exe` or `postgres.exe`
+  (job object); the stale `postmaster.pid` does not block the next start, and PostgreSQL recovers
+  by itself ("not properly shut down; automatic recovery").
+- **Normal close:** `pg_ctl stop -m fast` leaves no process and a clean log, so no recovery.
+
+The Linux side was not re-run after the Windows port (no Linux available that day); the shared
+code changed only behind `cfg(windows)`, plus the `postgres` arguments split by platform.
+
 ## Alternatives considered
+
+### An embedded database instead of PostgreSQL (H2, SQLite, DuckDB)
+
+Rejected for v1. The 151 Flyway migrations are written for PostgreSQL: 62 files use `TIMESTAMPTZ`,
+18 use `CREATE TYPE` or `ALTER TYPE` (enum types, 11 with `ADD VALUE`), at least 4 use partial
+indexes, and others use `ON CONFLICT`, `DISTINCT ON`, `JSONB` or identity columns. Run in order on
+in-memory H2 (PostgreSQL mode, 2026-11-24), `V1` already failed on `TIMESTAMPTZ`, then on a partial
+index, and `V19` on `ALTER TYPE ... ADD VALUE`. SQLite restricts `ALTER TABLE` further, and DuckDB
+is analytical with no Spring or Flyway support. A second schema would be a second product to
+maintain, which the constraints above forbid. The cost is paid instead by sizing PostgreSQL down
+(see the feature note): 16 to 9 processes and 270 to 140 MB of working set at idle on Windows.
 
 ### Electron
 
@@ -108,7 +138,8 @@ shell's Picsou knowledge to the list of bases it supports.
 - Rust joins Java, TypeScript and Python in the repository.
 - The frontend must render in WebKitGTK and WKWebView, not only in Chromium-based browsers.
 - AMEX, BNP Paribas and Revolut are not available in the desktop app v1.
-- Sidecar code must run on macOS and Windows, which CI does not test today (#586).
+- Sidecar code must run on macOS and Windows, which CI does not test today (#586). On the
+  Windows build, the connectors that need a sidecar are hidden in the setup wizard until then.
 
 ## Consequences
 
