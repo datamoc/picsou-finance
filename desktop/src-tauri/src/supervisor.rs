@@ -17,6 +17,16 @@ const DB_USER: &str = "picsou";
 const DB_NAME: &str = "picsou";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
 const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+// Windows has no C.UTF-8 locale; "C" with UTF8 is valid everywhere, and initdb would otherwise
+// pick the machine's ANSI code page (WIN1252 on a French Windows).
+#[cfg(windows)]
+const INITDB_LOCALE: &str = "--locale=C";
+#[cfg(not(windows))]
+const INITDB_LOCALE: &str = "--locale=C.UTF-8";
+
+/// `pg_ctl` and the cluster, kept so a Windows quit can ask PostgreSQL for a fast shutdown.
+#[cfg(windows)]
+static PG_CTL: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
 
 pub struct Layout {
     pub runtime: PathBuf,
@@ -66,10 +76,61 @@ fn child(program: PathBuf, on_parent_death: Signal) -> Command {
             Ok(())
         });
     }
-    #[cfg(not(target_os = "linux"))]
-    // ponytail: Linux only; macOS and Windows get a job object or kqueue watch with #591.
+    #[cfg(windows)]
+    {
+        // No console window per child: the release app has none of its own.
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let _ = on_parent_death;
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    // ponytail: macOS gets a kqueue watch with #591.
     let _ = on_parent_death;
     command
+}
+
+/// Spawns a long-running child. On Windows it joins a job object that kills its members when
+/// the app dies, the counterpart of PR_SET_PDEATHSIG (no orphan keeps the cluster's lock).
+fn launch(mut command: Command) -> std::io::Result<Child> {
+    let child = command.spawn()?;
+    #[cfg(windows)]
+    job::adopt(&child);
+    Ok(child)
+}
+
+#[cfg(windows)]
+mod job {
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    /// Never closed: Windows closes it when the app exits or dies, which kills the members.
+    static JOB: OnceLock<isize> = OnceLock::new();
+
+    fn handle() -> HANDLE {
+        *JOB.get_or_init(|| unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            job as isize
+        }) as HANDLE
+    }
+
+    pub fn adopt(child: &Child) {
+        unsafe {
+            AssignProcessToJobObject(handle(), child.as_raw_handle() as HANDLE);
+        }
+    }
 }
 
 /// Starts both processes and returns the URL the window loads once the backend is ready.
@@ -84,15 +145,19 @@ pub fn start(layout: &Layout, stack: &Shared) -> Result<String, String> {
     let db_port = free_port().map_err(|e| format!("no free port: {e}"))?;
     let pg_log = layout.log_path("postgres.log");
     let log_start = fs::metadata(&pg_log).map(|m| m.len() as usize).unwrap_or(0);
-    let postgres = child(layout.exe("postgres", "postgres"), Signal::Interrupt)
+    let mut postgres = child(layout.exe("postgres", "postgres"), Signal::Interrupt);
+    postgres
         .arg("-D").arg(layout.cluster())
         .args(["-p", &db_port.to_string(), "-c", &format!("listen_addresses={LOOPBACK}")])
-        .args(["-c", "unix_socket_directories="])
+        .args(postgres_settings().iter().flat_map(|setting| ["-c", setting.as_str()]))
         .stdin(Stdio::null())
         .stdout(layout.log("postgres.log").map_err(|e| e.to_string())?)
-        .stderr(layout.log("postgres.log").map_err(|e| e.to_string())?)
-        .spawn()
-        .map_err(|e| format!("PostgreSQL did not start: {e}"))?;
+        .stderr(layout.log("postgres.log").map_err(|e| e.to_string())?);
+    #[cfg(unix)]
+    postgres.args(["-c", "unix_socket_directories="]);
+    #[cfg(windows)]
+    let _ = PG_CTL.set((layout.exe("postgres", "pg_ctl"), layout.cluster()));
+    let postgres = launch(postgres).map_err(|e| format!("PostgreSQL did not start: {e}"))?;
     keep(stack, postgres, Signal::Interrupt, |s| &mut s.postgres)?;
     // An open port is not enough: during crash recovery PostgreSQL listens but refuses sessions.
     let ready = || fs::read(&pg_log).is_ok_and(|log| {
@@ -101,19 +166,43 @@ pub fn start(layout: &Layout, stack: &Shared) -> Result<String, String> {
     wait_until(ready, "PostgreSQL", stack, |s| &mut s.postgres)?;
 
     let port = preferred_port(&layout.data.join("desktop-port")).map_err(|e| format!("no free port: {e}"))?;
-    let backend = child(layout.exe("jre", "java"), Signal::Terminate)
-        // ponytail: fixed heap, sized for one household; read it from settings if users hit it.
-        .args(["-Xmx768m", "-XX:+UseSerialGC", "-jar"])
+    let mut backend = child(layout.exe("jre", "java"), Signal::Terminate);
+    backend
+        // ponytail: fixed heap, sized for one household's numeric data (halved from 768m);
+        // read it from settings if users hit OutOfMemoryError in backend.log.
+        .args(["-Xmx384m", "-XX:+UseSerialGC", "-jar"])
         .arg(layout.runtime.join("app.jar"))
         .envs(backend_env(layout, db_port, port, &password))
         .stdin(Stdio::null())
         .stdout(layout.log("backend.log").map_err(|e| e.to_string())?)
-        .stderr(layout.log("backend.log").map_err(|e| e.to_string())?)
-        .spawn()
-        .map_err(|e| format!("the backend did not start: {e}"))?;
+        .stderr(layout.log("backend.log").map_err(|e| e.to_string())?);
+    let backend = launch(backend).map_err(|e| format!("the backend did not start: {e}"))?;
     keep(stack, backend, Signal::Terminate, |s| &mut s.backend)?;
     wait_until(|| http_ok(port, "/actuator/health/readiness"), "The backend", stack, |s| &mut s.backend)?;
     Ok(format!("http://{LOOPBACK}:{port}/"))
+}
+
+/// PostgreSQL sized for one household on a desktop that keeps it running all day, not for a
+/// server: few connections, small buffers, no replication, no parallel workers. `fsync` stays on,
+/// so a crash still loses nothing. The Docker install keeps PostgreSQL's defaults.
+pub fn postgres_settings() -> Vec<String> {
+    [
+        "max_connections=20",
+        "shared_buffers=32MB",
+        "effective_cache_size=128MB",
+        "work_mem=4MB",
+        "maintenance_work_mem=16MB",
+        "wal_level=minimal",
+        "max_wal_senders=0",
+        "max_wal_size=128MB",
+        "max_worker_processes=2",
+        "max_parallel_workers=0",
+        "max_parallel_workers_per_gather=0",
+        "autovacuum_max_workers=1",
+        "jit=off",
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 /// The backend's environment: loopback only, plain HTTP cookies, data under the app-data folder.
@@ -125,12 +214,18 @@ pub fn backend_env(layout: &Layout, db_port: u16, port: u16, password: &str) -> 
         ("SPRING_DATASOURCE_URL", format!("jdbc:postgresql://{LOOPBACK}:{db_port}/{DB_NAME}")),
         ("SPRING_DATASOURCE_USERNAME", DB_USER.to_owned()),
         ("SPRING_DATASOURCE_PASSWORD", password.to_owned()),
+        // The pool keeps its minimum idle connections open, and each is a PostgreSQL process:
+        // one is enough for a household, and the pool stays well under `max_connections`.
+        ("SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE", "5".to_owned()),
+        ("SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE", "1".to_owned()),
+        ("SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT", "60000".to_owned()),
         ("PICSOU_SECRETS_DIR", path(layout.secrets())),
         ("APP_CRYPTO_KEY_PATH", path(layout.secrets().join("crypto_key"))),
         ("ENABLEBANKING_PRIVATE_KEY_PATH", path(layout.secrets().join("enablebanking-private.pem"))),
         ("SPA_LOCATION", path(layout.runtime.join("spa"))),
         ("SECURE_COOKIES", "false".to_owned()),
         ("APP_STARTUP_SYNC_ENABLED", "false".to_owned()),
+        ("PICSOU_DESKTOP", "true".to_owned()),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v))
@@ -196,7 +291,7 @@ fn init_cluster(layout: &Layout) -> Result<(), String> {
     let log = || layout.log("postgres.log").map_err(|e| e.to_string());
     let status = child(layout.exe("postgres", "initdb"), Signal::Terminate)
         .arg("-D").arg(&staging)
-        .args(["-U", DB_USER, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C.UTF-8"])
+        .args(["-U", DB_USER, "--auth=scram-sha-256", "--encoding=UTF8", INITDB_LOCALE])
         .arg(format!("--pwfile={}", layout.secrets().join("postgres_password").display()))
         .stdout(log()?)
         .stderr(log()?)
@@ -298,9 +393,26 @@ fn end(mut child: Child, signal: Signal) {
     unsafe {
         libc::kill(child.id() as libc::pid_t, signal.number());
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        // ponytail: hard stop off Unix; a console control event comes with the Windows build (#591).
+        // PostgreSQL has no signals here: `pg_ctl stop -m fast` reaches the postmaster, so the
+        // next start needs no crash recovery. The backend is stateless; it is simply ended.
+        match (signal, PG_CTL.get()) {
+            (Signal::Interrupt, Some((pg_ctl, cluster))) => {
+                let mut command = Command::new(pg_ctl);
+                std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+                let _ = command
+                    .arg("stop").arg("-D").arg(cluster).args(["-m", "fast", "-w"])
+                    .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                    .status();
+            }
+            _ => {
+                let _ = child.kill();
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
         let _ = signal;
         let _ = child.kill();
     }
@@ -343,7 +455,17 @@ mod tests {
         assert_eq!(PathBuf::from(&env["SPA_LOCATION"]), root.join("runtime").join("spa"));
         assert_eq!(env["SECURE_COOKIES"], "false");
         assert_eq!(env["APP_STARTUP_SYNC_ENABLED"], "false");
+        assert_eq!(env["SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE"], "1");
         assert!(env.values().all(|v| !v.contains("0.0.0.0") && !v.starts_with("/data")));
+    }
+
+    #[test]
+    fn postgres_is_small_and_still_durable() {
+        let settings = postgres_settings();
+        assert!(settings.contains(&"max_connections=20".to_owned()));
+        // Hikari's pool (5) plus Flyway and maintenance must fit under max_connections.
+        assert!(settings.contains(&"wal_level=minimal".to_owned()) && settings.contains(&"max_wal_senders=0".to_owned()));
+        assert!(!settings.iter().any(|s| s.starts_with("fsync") || s.starts_with("synchronous_commit")));
     }
 
     #[test]

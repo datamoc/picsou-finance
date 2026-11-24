@@ -46,7 +46,8 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            let layout = Layout { runtime: runtime_dir(&handle), data: handle.path().app_data_dir()? };
+            let layout = Layout { runtime: runtime_dir(&handle), // Local, not roaming: a PostgreSQL cluster must never sync to a network profile.
+                data: handle.path().app_local_data_dir()? };
             let stack = handle.state::<Shared>().inner().clone();
             // Startup takes tens of seconds (migrations); the window shows ui/index.html meanwhile.
             std::thread::spawn(move || {

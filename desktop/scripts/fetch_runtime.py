@@ -6,8 +6,8 @@
   runtime/spa/        frontend/dist
 
 Versions come from `.github/scripts/sidecars.py --desktop`, so the desktop app follows the
-Docker release. Every download is checked against its published SHA-256. Linux x86_64 only
-for now; macOS and Windows come with #591.
+Docker release. Every download is checked against its published SHA-256. Linux and Windows,
+x86_64 only; macOS comes with #591. The platform is the one this script runs on.
 """
 
 import hashlib
@@ -25,8 +25,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "desktop/runtime"
-ADOPTIUM = "https://api.adoptium.net/v3/assets/latest/{java}/hotspot?os=linux&architecture=x64&image_type=jre"
-ZONKY = "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64"
+WINDOWS = sys.platform == "win32"
+OS = "windows" if WINDOWS else "linux"
+ADOPTIUM = "https://api.adoptium.net/v3/assets/latest/{java}/hotspot?os=" + OS + "&architecture=x64&image_type=jre"
+ZONKY_ARTIFACT = f"embedded-postgres-binaries-{OS}-amd64"
+ZONKY = f"https://repo1.maven.org/maven2/io/zonky/test/postgres/{ZONKY_ARTIFACT}"
 
 
 def pins():
@@ -66,6 +69,18 @@ def latest_postgres(major):
 def extract(archive, target, strip_top=False):
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
+    if archive[:2] == b"PK":  # the Windows JRE is a zip, the rest are tar archives
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            for name in bundle.namelist():
+                parts = Path(name).parts[1:] if strip_top else Path(name).parts
+                if not parts or name.endswith("/"):
+                    continue
+                destination = target.joinpath(*parts)
+                if not destination.resolve().is_relative_to(target.resolve()):
+                    sys.exit(f"unsafe path in archive: {name}")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(bundle.read(name))
+        return
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         for member in tar.getmembers():
             if strip_top:
@@ -85,10 +100,14 @@ def main():
     extract(download(jre["link"], jre["checksum"]), RUNTIME / "jre", strip_top=True)
 
     version = latest_postgres(manifest["postgres"])
-    jar_url = f"{ZONKY}/{version}/embedded-postgres-binaries-linux-amd64-{version}.jar"
+    jar_url = f"{ZONKY}/{version}/{ZONKY_ARTIFACT}-{version}.jar"
     jar = zipfile.ZipFile(io.BytesIO(download(jar_url, text(f"{jar_url}.sha256"))))
-    extract(jar.read("postgres-linux-x86_64.txz"), RUNTIME / "postgres")
+    archive = next(name for name in jar.namelist() if name.endswith(".txz"))
+    extract(jar.read(archive), RUNTIME / "postgres")
 
+    for tool in ("postgres", "initdb", "pg_ctl"):
+        if not (RUNTIME / "postgres/bin" / f"{tool}{'.exe' if WINDOWS else ''}").exists():
+            sys.exit(f"the PostgreSQL bundle has no {tool}")
     shutil.copy2(next((ROOT / "backend/target").glob("picsou-backend-*.jar")), RUNTIME / "app.jar")
     shutil.rmtree(RUNTIME / "spa", ignore_errors=True)
     shutil.copytree(ROOT / "frontend/dist", RUNTIME / "spa")
