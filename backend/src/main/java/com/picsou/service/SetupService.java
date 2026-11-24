@@ -19,6 +19,7 @@ import com.picsou.util.LogSanitizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,6 +60,10 @@ public class SetupService {
     private final UserIdentityRepository identityRepository;
     private final Clock clock;
 
+    /** Set by the desktop app: the wizard skips the Security step, which only makes sense behind a host name. */
+    @Value("${app.desktop:false}")
+    private boolean desktop;
+
     public SetupService(AppSettingRepository settingRepository,
                         AppUserRepository userRepository,
                         FamilyMemberRepository memberRepository,
@@ -81,7 +86,8 @@ public class SetupService {
             integrations.put(name, readBool(integrationKey(name), false));
         }
         return new SetupStatusResponse(state, state != SetupState.COMPLETE, integrations,
-            new SetupSsoInfo(ssoProperties.enabled(), ssoProperties.providerName(), ssoProperties.adminGroupConfigured()));
+            new SetupSsoInfo(ssoProperties.enabled(), ssoProperties.providerName(), ssoProperties.adminGroupConfigured()),
+            desktop);
     }
 
     public SetupState currentState() {

@@ -14,6 +14,8 @@ export interface SetupStatus {
   integrations: Record<string, boolean>
   // Optional: the wizard's separate client has no demo adapter.
   sso?: SetupSsoInfo
+  // Optional: absent from older backends. The desktop app skips the Security step.
+  desktop?: boolean
 }
 
 export interface SetupAdminRequest {

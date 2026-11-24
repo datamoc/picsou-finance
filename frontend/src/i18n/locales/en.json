@@ -3005,6 +3005,7 @@
     "integrations": {
       "title": "Pick your integrations",
       "subtitle": "Choose what to enable now. You can always change this later in the Integrations section of Settings.",
+      "desktopNote": "Desktop version: connectors that need a companion service (BNP Paribas, BoursoBank, Fortuneo, La Banque Postale, Revolut, Bourse Direct, Trade Republic) are not available yet.",
       "continue": "Continue",
       "skipAll": "Skip all and configure later",
       "cards": {

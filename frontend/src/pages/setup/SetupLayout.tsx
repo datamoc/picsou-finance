@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { SUPPORTED_LOCALES, resolveLocale } from '@/i18n/locales'
+import { useSetupStatus } from '@/features/setup/hooks'
 
 /**
  * Shell for every setup route. Intentionally minimal — Apple's setup
@@ -26,15 +27,20 @@ export function SetupLayout() {
   const { t, i18n } = useTranslation()
   const location = useLocation()
 
+  const { data: status } = useSetupStatus()
+  const desktop = status?.desktop === true
+
   const { index, total } = useMemo(() => {
+    // The desktop app has no host name to allow: it skips the Security step.
+    const steps = desktop ? MAIN_STEPS.filter(s => s.path !== '/setup/security') : MAIN_STEPS
     // Pick the longest-prefix match so sub-routes like /setup/integrations/enablebanking
     // resolve to the Integrations step, not Hello.
-    const sorted = [...MAIN_STEPS].sort((a, b) => b.path.length - a.path.length)
+    const sorted = [...steps].sort((a, b) => b.path.length - a.path.length)
     const match = sorted.find(s => location.pathname.startsWith(s.path))
-      ?? MAIN_STEPS[0]
-    const idx = MAIN_STEPS.findIndex(s => s.path === match.path)
-    return { index: idx + 1, total: MAIN_STEPS.length }
-  }, [location.pathname])
+      ?? steps[0]
+    const idx = steps.findIndex(s => s.path === match.path)
+    return { index: idx + 1, total: steps.length }
+  }, [location.pathname, desktop])
 
   useEffect(() => {
     // Preload the Homemade Apple font only on setup routes — dashboard

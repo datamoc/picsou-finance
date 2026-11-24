@@ -19,6 +19,7 @@ import {
   TradeRepublicLogo,
 } from './components/IntegrationLogos'
 import { useSetupFlowStore, type IntegrationKey } from '@/stores/setup-flow-store'
+import { useSetupStatus } from '@/features/setup/hooks'
 
 type CategoryKey = 'all' | 'banks' | 'brokerage' | 'wealth'
 
@@ -109,6 +110,20 @@ const CATALOG: CatalogEntry[] = [
   },
 ]
 
+/**
+ * Connectors that run through a companion service (a Docker sidecar). The desktop app starts
+ * none yet (#586), so it does not offer them.
+ */
+const SIDECAR_KEYS: IntegrationKey[] = [
+  'bnp',
+  'boursobank',
+  'fortuneo',
+  'lbp',
+  'revolut',
+  'boursedirect',
+  'traderepublic',
+]
+
 const CATEGORIES: CategoryKey[] = ['all', 'banks', 'brokerage', 'wealth']
 
 function normalize(value: string): string {
@@ -123,6 +138,13 @@ export function SetupStepIntegrations() {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
+  const { data: status } = useSetupStatus()
+  const desktop = status?.desktop === true
+  const catalog = useMemo(
+    () => (desktop ? CATALOG.filter((c) => !SIDECAR_KEYS.includes(c.key)) : CATALOG),
+    [desktop],
+  )
+
   const selected = useSetupFlowStore((s) => s.selectedIntegrations)
   const toggle = useSetupFlowStore((s) => s.toggleIntegration)
 
@@ -133,7 +155,7 @@ export function SetupStepIntegrations() {
 
   const filteredCatalog = useMemo(() => {
     const q = normalize(query)
-    return CATALOG.filter((item) => {
+    return catalog.filter((item) => {
       if (category !== 'all' && item.category !== category) return false
       if (!q) return true
       const haystack = normalize(
@@ -141,7 +163,7 @@ export function SetupStepIntegrations() {
       )
       return haystack.includes(q)
     })
-  }, [category, query, t])
+  }, [catalog, category, query, t])
 
   const selectedCountByCategory = useMemo(() => {
     const counts: Record<CategoryKey, number> = {
@@ -150,13 +172,13 @@ export function SetupStepIntegrations() {
       brokerage: 0,
       wealth: 0,
     }
-    for (const item of CATALOG) {
+    for (const item of catalog) {
       if (selected.includes(item.key)) {
         counts[item.category] += 1
       }
     }
     return counts
-  }, [selected])
+  }, [catalog, selected])
 
   /**
    * Determine which screen to push to next. The `CATALOG` array is the
@@ -165,7 +187,7 @@ export function SetupStepIntegrations() {
    * to the Done screen with nothing flipped server-side.
    */
   const handleContinue = () => {
-    const firstSelected = CATALOG.find((c) => selected.includes(c.key))
+    const firstSelected = catalog.find((c) => selected.includes(c.key))
     if (firstSelected) {
       navigate(firstSelected.route)
     } else {
@@ -189,6 +211,11 @@ export function SetupStepIntegrations() {
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
           {t('setup.integrations.subtitle')}
         </p>
+        {desktop && (
+          <p className="mx-auto max-w-md text-xs text-muted-foreground">
+            {t('setup.integrations.desktopNote')}
+          </p>
+        )}
       </div>
 
       <div className="space-y-3">

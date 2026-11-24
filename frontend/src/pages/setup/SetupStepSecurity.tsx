@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { PlusCircle, X } from '@phosphor-icons/react'
 import { formatApiError } from '@/lib/errors'
 import { setupSecuritySchema, type SetupSecurityFormValues } from '@/features/setup/schemas'
-import { useSubmitSecurity } from '@/features/setup/hooks'
+import { useSetupStatus, useSubmitSecurity } from '@/features/setup/hooks'
 
 /**
  * Step 2 — security. Pre-populated from the browser's current origin so
@@ -22,6 +22,7 @@ export function SetupStepSecurity() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const submit = useSubmitSecurity()
+  const { data: status } = useSetupStatus()
 
   const defaultOrigin = typeof window !== 'undefined' ? window.location.origin : ''
   const defaultSecure = typeof window !== 'undefined' && window.location.protocol === 'https:'
@@ -40,6 +41,9 @@ export function SetupStepSecurity() {
     name: 'allowedOrigins' as never,
   })
   const allowedOrigins = useWatch({ control, name: 'allowedOrigins' })
+
+  // The desktop app serves one local address: there is nothing to allow, so this step is skipped.
+  if (status?.desktop) return <Navigate to="/setup/integrations" replace />
 
   const onSubmit = handleSubmit(async (values) => {
     await submit.mutateAsync({

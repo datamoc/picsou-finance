@@ -2679,6 +2679,7 @@
     "integrations": {
       "title": "Elige tus integraciones",
       "subtitle": "Activa lo que quieras ahora. Siempre podrás cambiarlo más adelante en la sección Integraciones de Ajustes.",
+      "desktopNote": "Versión de escritorio: los conectores que necesitan un servicio auxiliar (BNP Paribas, BoursoBank, Fortuneo, La Banque Postale, Revolut, Bourse Direct, Trade Republic) aún no están disponibles.",
       "continue": "Continuar",
       "skipAll": "Omitir todo y configurar más tarde",
       "cards": {

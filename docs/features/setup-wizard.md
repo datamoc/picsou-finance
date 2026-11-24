@@ -114,7 +114,7 @@ Spring boots → Flyway V25 seeds setup.state='PENDING_ADMIN'
 User opens http://host:8080  ──► RequireSetup redirects /login → /setup
     │
     ▼
-Hello greeting → Admin (password, or SSO when SSO_ADMIN_GROUP is set) → Security → Integration picker
+Hello greeting → Admin (password, or SSO when SSO_ADMIN_GROUP is set) → Security (skipped by the desktop app) → Integration picker
     │                                    │
     │                                    ├─ Enable Banking: 5 substeps
     │                                    ├─ BoursoBank: sidecar ping

@@ -2679,6 +2679,7 @@
     "integrations": {
       "title": "Wähle deine Integrationen",
       "subtitle": "Wähle aus, was du jetzt aktivieren möchtest. Du kannst das später jederzeit im Bereich Integrationen der Einstellungen ändern.",
+      "desktopNote": "Desktop-Version: Konnektoren, die einen Zusatzdienst benötigen (BNP Paribas, BoursoBank, Fortuneo, La Banque Postale, Revolut, Bourse Direct, Trade Republic), sind noch nicht verfügbar.",
       "continue": "Weiter",
       "skipAll": "Alle überspringen und später konfigurieren",
       "cards": {
