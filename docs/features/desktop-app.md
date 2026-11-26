@@ -150,6 +150,10 @@ no external database process, and no bundled PostgreSQL server.
   bridge), including when the disconnect lands while the window is still opening; a status poll
   that arrives after the disconnect answers `AUTH_ATTEMPT_EXPIRED` and starts no sync. A WebView
   `processId` is refused by `POST /api/bnp/auth/complete` and stays usable by its own window.
+- **Passkey prompt for bank logins** (`passkey/`): `POST /passkey/assertion` on the same bridge,
+  behind the same key, signs for an allow-listed relying party only (`auth-nie.natixis.com`),
+  builds `clientDataJSON` itself and opens one prompt at a time. No platform drives an
+  authenticator yet, so a valid request answers `501 PASSKEY_UNAVAILABLE`; nothing calls it.
 - **Remaining Chromium sidecars** (amundi, banque-populaire, bourse-direct, caisse-epargne, corum,
   fortuneo, lbp, tr): `fetch_runtime.py` bundles `runtime/python/` (python-build-standalone,
   SHA-256 checked, Tk/IDLE/pip/headers trimmed, `bin/python3` flattened) and `runtime/sidecars/`
