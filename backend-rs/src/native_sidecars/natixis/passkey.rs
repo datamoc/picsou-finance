@@ -14,17 +14,26 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::contract::NatixisError;
-use super::{classify_transport, read_json};
+use super::{classify_transport, format_status_message, read_json};
 
 /// The shell keeps the prompt open two minutes at most; the margin covers it opening and closing.
 const BRIDGE_TIMEOUT: Duration = Duration::from_secs(135);
 const API_KEY_HEADER: &str = "X-Picsou-Sidecar-Key";
+const WHAT: &str = "passkey prompt";
+/// The members every assertion carries.
+const ASSERTION_MEMBERS: [&str; 4] = [
+    "credentialId",
+    "authenticatorData",
+    "clientDataJson",
+    "signature",
+];
 
 /// The desktop shell's loopback route that asks the operating system for an assertion.
 #[derive(Clone)]
 pub struct PasskeyBridge {
     url: String,
     key: String,
+    timeout: Duration,
 }
 
 impl std::fmt::Debug for PasskeyBridge {
@@ -39,9 +48,11 @@ impl PasskeyBridge {
     /// None unless `url` is plain HTTP on this machine and the shared key is set: the prompt it
     /// opens signs a bank login, so no other host may ever be asked.
     pub fn new(url: &str, key: &str) -> Option<Self> {
+        let url = url.trim();
         (is_local_http(url) && !key.is_empty()).then(|| Self {
             url: format!("{}/assertion", url.trim_end_matches('/')),
             key: key.to_owned(),
+            timeout: BRIDGE_TIMEOUT,
         })
     }
 }
@@ -71,8 +82,9 @@ fn is_local_http(url: &str) -> bool {
 struct Options {
     rp_id: String,
     challenge: String,
-    #[serde(default)]
-    allow_credentials: Vec<AllowedCredential>,
+    /// Left out, like `transports`, when Natixis sends none or `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    allow_credentials: Option<Vec<AllowedCredential>>,
     user_verification: Option<String>,
     /// Natixis calls it `timeout`, in milliseconds.
     #[serde(rename(deserialize = "timeout"))]
@@ -107,37 +119,70 @@ async fn ask_the_shell(
         // Loopback only: a system proxy must never see the request or its key.
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(BRIDGE_TIMEOUT)
+        .timeout(bridge.timeout)
         .build()
-        .map_err(|_| NatixisError::unavailable("failed to build the passkey client"))?;
+        .map_err(|err| local_failure(format!("failed to build the passkey client: {err}")))?;
     let response = client
         .post(&bridge.url)
         .header(API_KEY_HEADER, &bridge.key)
         .json(options)
         .send()
         .await
-        .map_err(|err| classify_transport("passkey prompt", &err))?;
+        .map_err(|err| {
+            let reason = classify_transport(WHAT, &err).reason;
+            // The shell closes the prompt first: this is a prompt nobody answered.
+            if err.is_timeout() {
+                attempt_expired(reason)
+            } else {
+                local_failure(reason)
+            }
+        })?;
+    if response.status() != StatusCode::OK {
+        return Err(refusal(response).await);
+    }
+    let body = read_json(response, WHAT)
+        .await
+        .map_err(|err| local_failure(err.reason))?;
+    // Names only: a parser message could quote the assertion.
+    let lacking: Vec<&str> = ASSERTION_MEMBERS
+        .into_iter()
+        .filter(|member| !body[*member].is_string())
+        .collect();
+    serde_json::from_value(body).map_err(|_| {
+        local_failure(format!(
+            "the passkey answer has an unexpected shape, lacking {lacking:?}"
+        ))
+    })
+}
+
+/// What the shell's refusal means for the person signing in.
+async fn refusal(response: reqwest::Response) -> NatixisError {
     let status = response.status();
-    // Closed, timed out, or one already open: the person can try again.
-    if matches!(
-        status,
-        StatusCode::GONE | StatusCode::REQUEST_TIMEOUT | StatusCode::CONFLICT
-    ) {
-        return Err(NatixisError::new(
-            StatusCode::GONE,
-            "AUTH_ATTEMPT_EXPIRED",
-            format!("passkey prompt answered {}", status.as_u16()),
-        ));
+    let detail = read_json(response, WHAT)
+        .await
+        .ok()
+        .and_then(|body| body["detail"].as_str().map(str::to_owned));
+    let reason = format_status_message(WHAT, status, detail.as_slice());
+    match status {
+        // Closed, timed out, or one already open: the person can try again.
+        StatusCode::GONE | StatusCode::REQUEST_TIMEOUT | StatusCode::CONFLICT => {
+            attempt_expired(reason)
+        }
+        // This computer cannot show the prompt: trying again would not help.
+        StatusCode::NOT_IMPLEMENTED => NatixisError::new(status, "MFA_TYPE_UNSUPPORTED", reason),
+        // The shell refuses to sign what Natixis asks for.
+        StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN => NatixisError::format_changed(reason),
+        _ => local_failure(reason),
     }
-    if status != StatusCode::OK {
-        return Err(NatixisError::unavailable(format!(
-            "passkey prompt answered {}",
-            status.as_u16()
-        )));
-    }
-    let body = read_json(response, "passkey prompt").await?;
-    serde_json::from_value(body)
-        .map_err(|_| NatixisError::unavailable("the passkey answer has an unexpected shape"))
+}
+
+fn attempt_expired(reason: String) -> NatixisError {
+    NatixisError::new(StatusCode::GONE, "AUTH_ATTEMPT_EXPIRED", reason)
+}
+
+/// A failure between Picsou and its own shell: the bank has no part in it.
+fn local_failure(reason: String) -> NatixisError {
+    NatixisError::new(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", reason)
 }
 
 #[cfg(test)]
@@ -150,20 +195,23 @@ mod tests {
 
     const KEY: &str = "shared-key-value";
 
-    /// What Natixis sends, with a credential that names no transport.
+    /// What Natixis sends, with and without a named transport.
     fn options() -> Options {
         serde_json::from_value(json!({
             "rpId": "idp.example",
             "challenge": "Y2hhbGxlbmdl",
             "timeout": 60000,
-            "allowCredentials": [{ "type": "public-key", "id": "Y3JlZA" }],
+            "allowCredentials": [
+                { "type": "public-key", "id": "Y3JlZA" },
+                { "type": "public-key", "id": "a2V5", "transports": ["usb"] },
+            ],
             "userVerification": "required"
         }))
         .expect("options")
     }
 
-    /// Asks a fake shell that gives `reply`.
-    async fn ask(reply: ResponseTemplate) -> (MockServer, Result<Assertion, NatixisError>) {
+    /// A fake shell that gives `reply`.
+    async fn shell(reply: ResponseTemplate) -> (MockServer, PasskeyBridge) {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/passkey/assertion"))
@@ -171,6 +219,11 @@ mod tests {
             .mount(&server)
             .await;
         let bridge = PasskeyBridge::new(&format!("{}/passkey", server.uri()), KEY).expect("bridge");
+        (server, bridge)
+    }
+
+    async fn ask(reply: ResponseTemplate) -> (MockServer, Result<Assertion, NatixisError>) {
+        let (server, bridge) = shell(reply).await;
         let answer = ask_the_shell(&bridge, &options()).await;
         (server, answer)
     }
@@ -205,6 +258,8 @@ mod tests {
             assert!(PasskeyBridge::new(url, "key").is_none(), "{url}");
         }
         assert!(PasskeyBridge::new("http://127.0.0.1:5000/passkey", "").is_none());
+        let padded = PasskeyBridge::new(" http://127.0.0.1:5000/passkey/ ", "key").expect("bridge");
+        assert_eq!(padded.url, "http://127.0.0.1:5000/passkey/assertion");
     }
 
     #[test]
@@ -227,7 +282,10 @@ mod tests {
             json!({
                 "rpId": "idp.example",
                 "challenge": "Y2hhbGxlbmdl",
-                "allowCredentials": [{ "id": "Y3JlZA" }],
+                "allowCredentials": [
+                    { "id": "Y3JlZA" },
+                    { "id": "a2V5", "transports": ["usb"] },
+                ],
                 "userVerification": "required",
                 "timeoutMs": 60000,
             })
@@ -251,18 +309,72 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_missing_or_null_credential_list_is_not_forwarded() {
+        for options in [
+            json!({ "rpId": "idp.example", "challenge": "AA" }),
+            json!({ "rpId": "idp.example", "challenge": "AA", "allowCredentials": null }),
+        ] {
+            let options: Options = serde_json::from_value(options).expect("options");
+
+            let sent = serde_json::to_value(options).expect("JSON");
+
+            assert!(sent.get("allowCredentials").is_none(), "{sent}");
+        }
+    }
+
     #[tokio::test]
-    async fn any_other_answer_is_unavailable() {
-        for reply in [
-            ResponseTemplate::new(401),
-            ResponseTemplate::new(500),
-            ResponseTemplate::new(501),
-            ResponseTemplate::new(200).set_body_json(json!({ "signature": "Ag" })),
+    async fn each_other_answer_says_where_the_fault_is() {
+        for (reply, code) in [
+            (ResponseTemplate::new(501), "MFA_TYPE_UNSUPPORTED"),
+            (ResponseTemplate::new(400), "UPSTREAM_FORMAT_CHANGED"),
+            (ResponseTemplate::new(403), "UPSTREAM_FORMAT_CHANGED"),
+            (ResponseTemplate::new(401), "INTERNAL_ERROR"),
+            (ResponseTemplate::new(500), "INTERNAL_ERROR"),
+            (
+                ResponseTemplate::new(200).set_body_string("<html>"),
+                "INTERNAL_ERROR",
+            ),
         ] {
             let (_server, answer) = ask(reply).await;
 
-            assert_eq!(answer.err().expect("refused").code, "UPSTREAM_UNAVAILABLE");
+            let refused = answer.err().expect("refused");
+            assert_eq!(refused.code, code, "{}", refused.reason);
         }
+    }
+
+    #[tokio::test]
+    async fn the_log_reason_names_the_cause_but_no_assertion_value() {
+        let refusal = json!({ "detail": "PASSKEY_UNAVAILABLE" });
+        let (_server, answer) = ask(ResponseTemplate::new(501).set_body_json(refusal)).await;
+        let reason = answer.err().expect("refused").reason;
+        assert!(reason.contains("PASSKEY_UNAVAILABLE"), "{reason}");
+
+        let partial = json!({ "signature": "secret-signature" });
+        let (_server, answer) = ask(ResponseTemplate::new(200).set_body_json(partial)).await;
+        let reason = answer.err().expect("refused").reason;
+        assert!(reason.contains("credentialId"), "{reason}");
+        assert!(!reason.contains("secret-signature"), "{reason}");
+    }
+
+    #[tokio::test]
+    async fn a_prompt_nobody_answers_expires() {
+        let slow = ResponseTemplate::new(200).set_delay(Duration::from_secs(5));
+        let (_server, mut bridge) = shell(slow).await;
+        bridge.timeout = Duration::from_millis(50);
+
+        let answer = ask_the_shell(&bridge, &options()).await;
+
+        assert_eq!(answer.err().expect("refused").code, "AUTH_ATTEMPT_EXPIRED");
+    }
+
+    #[tokio::test]
+    async fn a_shell_that_cannot_be_reached_is_not_the_banks_fault() {
+        let bridge = PasskeyBridge::new("http://127.0.0.1:1/passkey", KEY).expect("bridge");
+
+        let answer = ask_the_shell(&bridge, &options()).await;
+
+        assert_eq!(answer.err().expect("refused").code, "INTERNAL_ERROR");
     }
 
     /// Following one would hand the key and the challenge to whatever it names.
@@ -272,7 +384,7 @@ mod tests {
 
         let (server, answer) = ask(elsewhere).await;
 
-        assert_eq!(answer.err().expect("refused").code, "UPSTREAM_UNAVAILABLE");
+        assert_eq!(answer.err().expect("refused").code, "INTERNAL_ERROR");
         assert_eq!(server.received_requests().await.expect("requests").len(), 1);
     }
 }
