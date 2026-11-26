@@ -4,7 +4,7 @@
 //! the person confirms in the system prompt. A server has no way to show that prompt, so a
 //! [`PasskeyBridge`] only ever points at this machine.
 
-// The sign-in that calls this is not there yet; `expect` fails the build until this line goes.
+// Nothing calls this yet. Once something does, `expect` fails the lint until this line goes.
 #![cfg_attr(not(test), expect(dead_code))]
 
 use std::time::Duration;
@@ -16,9 +16,7 @@ use url::Url;
 use super::contract::NatixisError;
 use super::{classify_transport, read_json};
 
-/// The longest the shell keeps the system prompt open.
-const MAX_PROMPT: Duration = Duration::from_secs(120);
-/// The shell answers within [`MAX_PROMPT`]; the margin covers the prompt opening and closing.
+/// The shell keeps the prompt open two minutes at most; the margin covers it opening and closing.
 const BRIDGE_TIMEOUT: Duration = Duration::from_secs(135);
 const API_KEY_HEADER: &str = "X-Picsou-Sidecar-Key";
 
@@ -215,11 +213,6 @@ mod tests {
             PasskeyBridge::new("http://127.0.0.1:5000/passkey", "very-secret-key").expect("bridge");
 
         assert!(!format!("{bridge:?}").contains("very-secret-key"));
-    }
-
-    #[test]
-    fn the_bridge_waits_longer_than_the_prompt_stays_open() {
-        assert!(BRIDGE_TIMEOUT > MAX_PROMPT);
     }
 
     #[tokio::test]
