@@ -288,15 +288,16 @@ mod tests {
 
     use super::*;
 
-    struct Answer(Result<(), Failure>);
+    /// Answers with the given user handle, or fails.
+    struct Answer(Result<Option<Vec<u8>>, Failure>);
 
     impl Authenticator for Answer {
         fn assert(&self, _prompt: &Prompt) -> Result<Assertion, Failure> {
-            self.0.map(|()| Assertion {
+            self.0.clone().map(|user_handle| Assertion {
                 credential_id: vec![0xfb, 0xff],
                 authenticator_data: vec![1, 2, 3],
                 signature: vec![4, 5],
-                user_handle: None,
+                user_handle,
             })
         }
     }
@@ -397,10 +398,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn too_many_or_oversized_credentials_and_unknown_fields_are_refused() {
+        let oversized = URL_SAFE_NO_PAD.encode(vec![0u8; MAX_CREDENTIAL_ID_BYTES + 1]);
+        let too_many = vec![json!({ "id": "-_8" }); MAX_CREDENTIALS + 1];
+        for (field, value) in [
+            ("allowCredentials", json!(too_many)),
+            ("allowCredentials", json!([{ "id": oversized }])),
+            ("allowCredentials", json!([{ "id": "-_8", "type": "x" }])),
+            ("origin", json!("https://example.com")),
+        ] {
+            let mut body = natixis();
+            body[field] = value;
+
+            let read = serde_json::from_value(body).map_err(|_| INVALID);
+
+            assert_eq!(read.and_then(prepare).expect_err(field), INVALID);
+        }
+    }
+
     #[tokio::test]
     async fn an_assertion_comes_back_as_base64url_with_the_signed_client_data() {
         let reply = Gate::default()
-            .assert(Arc::new(Answer(Ok(()))), request(natixis()))
+            .assert(Arc::new(Answer(Ok(None))), request(natixis()))
             .await
             .expect("reply");
 
@@ -416,6 +436,18 @@ mod tests {
             signed,
             prepare(request(natixis())).unwrap().client_data_json
         );
+    }
+
+    #[tokio::test]
+    async fn a_user_handle_the_authenticator_names_comes_back() {
+        let discoverable = Arc::new(Answer(Ok(Some(vec![6]))));
+
+        let reply = Gate::default()
+            .assert(discoverable, request(natixis()))
+            .await
+            .expect("reply");
+
+        assert_eq!(serde_json::to_value(reply).unwrap()["userHandle"], "Bg");
     }
 
     #[tokio::test]
@@ -478,7 +510,7 @@ mod tests {
         assert!(first.await.expect_err("aborted").is_cancelled());
 
         let second = gate
-            .assert(Arc::new(Answer(Ok(()))), request(natixis()))
+            .assert(Arc::new(Answer(Ok(None))), request(natixis()))
             .await;
 
         release.send(()).unwrap();
@@ -490,7 +522,7 @@ mod tests {
         let (gate, first, release) = open_prompt().await;
 
         let second = gate
-            .assert(Arc::new(Answer(Ok(()))), request(natixis()))
+            .assert(Arc::new(Answer(Ok(None))), request(natixis()))
             .await;
 
         assert_eq!(second.expect_err("busy").detail, "PASSKEY_BUSY");
@@ -500,7 +532,7 @@ mod tests {
             "PASSKEY_CANCELLED"
         );
         assert!(gate
-            .assert(Arc::new(Answer(Ok(()))), request(natixis()))
+            .assert(Arc::new(Answer(Ok(None))), request(natixis()))
             .await
             .is_ok());
     }
