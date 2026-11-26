@@ -11,10 +11,12 @@ use std::time::Duration;
 
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use super::contract::NatixisError;
 use super::{classify_transport, format_status_message, read_json};
+use crate::native_sidecars::common::{MAX_RESPONSE_BYTES, ReadBodyError, read_capped_bytes};
 
 /// The shell keeps the prompt open two minutes at most; the margin covers it opening and closing.
 const BRIDGE_TIMEOUT: Duration = Duration::from_secs(135);
@@ -57,7 +59,8 @@ impl PasskeyBridge {
     }
 }
 
-/// Plain HTTP on this machine, with no credentials, query or fragment.
+/// Plain HTTP to a loopback address, with no credentials, query or fragment. A name, even
+/// `localhost`, would let the system's resolver choose where the key goes.
 fn is_local_http(url: &str) -> bool {
     let Ok(parsed) = Url::parse(url) else {
         return false;
@@ -65,8 +68,7 @@ fn is_local_http(url: &str) -> bool {
     let loopback = match parsed.host() {
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-        Some(url::Host::Domain(name)) => name == "localhost",
-        None => false,
+        Some(url::Host::Domain(_)) | None => false,
     };
     loopback
         && parsed.scheme() == "http"
@@ -128,31 +130,43 @@ async fn ask_the_shell(
         .json(options)
         .send()
         .await
-        .map_err(|err| {
-            let reason = classify_transport(WHAT, &err).reason;
-            // The shell closes the prompt first: this is a prompt nobody answered.
-            if err.is_timeout() {
-                attempt_expired(reason)
-            } else {
-                local_failure(reason)
-            }
-        })?;
+        .map_err(|err| transport_failure(&err))?;
     if response.status() != StatusCode::OK {
         return Err(refusal(response).await);
     }
-    let body = read_json(response, WHAT)
+    let bytes = read_capped_bytes(response, MAX_RESPONSE_BYTES)
         .await
-        .map_err(|err| local_failure(err.reason))?;
+        .map_err(|err| match err {
+            ReadBodyError::Transport(err) => transport_failure(&err),
+            ReadBodyError::TooLarge { limit } => {
+                local_failure(format!("the passkey answer exceeded {limit} bytes"))
+            }
+        })?;
+    let body: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| local_failure("the passkey answer is not JSON".to_owned()))?;
     // Names only: a parser message could quote the assertion.
-    let lacking: Vec<&str> = ASSERTION_MEMBERS
+    let mut wrong: Vec<&str> = ASSERTION_MEMBERS
         .into_iter()
         .filter(|member| !body[*member].is_string())
         .collect();
+    if !matches!(body["userHandle"], Value::Null | Value::String(_)) {
+        wrong.push("userHandle");
+    }
     serde_json::from_value(body).map_err(|_| {
         local_failure(format!(
-            "the passkey answer has an unexpected shape, lacking {lacking:?}"
+            "the passkey answer has missing or mistyped members: {wrong:?}"
         ))
     })
+}
+
+fn transport_failure(err: &reqwest::Error) -> NatixisError {
+    let reason = classify_transport(WHAT, err).reason;
+    // The shell closes the prompt first: a timeout here is a prompt nobody answered.
+    if err.is_timeout() {
+        attempt_expired(reason)
+    } else {
+        local_failure(reason)
+    }
 }
 
 /// What the shell's refusal means for the person signing in.
@@ -187,7 +201,9 @@ fn local_failure(reason: String) -> NatixisError {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -240,15 +256,14 @@ mod tests {
 
     #[test]
     fn the_bridge_is_only_ever_on_this_machine() {
-        for url in [
-            "http://127.0.0.1:5000/passkey",
-            "http://localhost:5000/passkey",
-            "http://[::1]:5000/passkey",
-        ] {
+        for url in ["http://127.0.0.1:5000/passkey", "http://[::1]:5000/passkey"] {
             assert!(PasskeyBridge::new(url, "key").is_some(), "{url}");
         }
         for url in [
             "https://example.com/passkey",
+            "https://127.0.0.1/passkey",
+            "http://localhost:5000/passkey",
+            "http://127.0.0.1/passkey#x",
             "http://192.168.1.10/passkey",
             "http://127.0.0.1.example.com/passkey",
             "http://user:pw@127.0.0.1/passkey",
@@ -355,6 +370,12 @@ mod tests {
         let reason = answer.err().expect("refused").reason;
         assert!(reason.contains("credentialId"), "{reason}");
         assert!(!reason.contains("secret-signature"), "{reason}");
+
+        let mut mistyped = assertion();
+        mistyped["userHandle"] = json!(5);
+        let (_server, answer) = ask(ResponseTemplate::new(200).set_body_json(mistyped)).await;
+        let reason = answer.err().expect("refused").reason;
+        assert!(reason.contains("userHandle"), "{reason}");
     }
 
     #[tokio::test]
@@ -362,6 +383,25 @@ mod tests {
         let slow = ResponseTemplate::new(200).set_delay(Duration::from_secs(5));
         let (_server, mut bridge) = shell(slow).await;
         bridge.timeout = Duration::from_millis(50);
+
+        let answer = ask_the_shell(&bridge, &options()).await;
+
+        assert_eq!(answer.err().expect("refused").code, "AUTH_ATTEMPT_EXPIRED");
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_stalls_halfway_expires_too() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listener");
+        let url = format!("http://{}/passkey", listener.local_addr().expect("address"));
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("connection");
+            let _ = socket.read(&mut [0; 4096]).await.expect("request");
+            let headers = b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n";
+            socket.write_all(headers).await.expect("headers");
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        });
+        let mut bridge = PasskeyBridge::new(&url, KEY).expect("bridge");
+        bridge.timeout = Duration::from_millis(500);
 
         let answer = ask_the_shell(&bridge, &options()).await;
 
