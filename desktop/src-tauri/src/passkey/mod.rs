@@ -5,8 +5,8 @@
 //! allow-listed relying party only, so a caller can neither choose the signed origin nor sign for
 //! another site. Nothing here logs or stores a challenge, a credential id or a signature.
 
-// No platform drives an authenticator yet: the route answers that none is there. The first one
-// that does reads what is unused here, and `expect` then fails the build until this line goes.
+// No platform drives an authenticator yet: the route answers that none is there, and part of this
+// module is only read by its tests. `expect` makes the build warn once that stops being true.
 #![cfg_attr(not(test), expect(dead_code))]
 
 use std::sync::Arc;
