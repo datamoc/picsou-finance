@@ -33,6 +33,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Trade Republic PEA imported as a single account (#804).** When Trade Republic session claims
+  list several `sec` or `cash` entries under `tax_wrapper_fr`, the connector now consolidates all
+  of them into one `TR PEA` (`tr_pea`) account with its positions, cash pocket, balance, and
+  imported transactions instead of creating separate `tr_pea`, `tr_pea_2`, and `tr_pea_3` accounts.
+  For members already affected by #804, the next sync moves positions and balance onto `TR PEA`
+  and zeroes out `TR PEA 2` and `TR PEA 3` to prevent double counting; those empty accounts can
+  then be deleted in the UI and will not reappear on reconnect.
+- **Enable Banking restricted mode on empty authorized sessions (#752).** When Enable Banking
+  returns an `AUTHORIZED` session with zero accounts after the polling window (on completion or on
+  retry), Picsou now persists the `ENABLE_BANKING_NO_ACCOUNTS` error code on the requisition, stops
+  background retries until the member reconnects, explains the likely restricted-mode cause in Sync
+  and the Sync All dialog with a direct Reconnect action, and integrates the code with the
+  broken-connector report button. The bank picker, Admin → Integrations → Enable Banking, README,
+  and docs now also remind members to link each bank's accounts in the Enable Banking Control Panel
+  first when using restricted mode.
+- **Opt-in browser bank sidecars in SQLite Docker Compose (#804).** `docker/compose.sqlite.yml` now
+  defines the 11 browser-based bank connectors not covered by `APP_NATIVE_SIDECARS=true` (including
+  `tr-auth` for Trade Republic, the 7 other Chromium connectors, and the 3 Camoufox connectors)
+  behind their opt-in Compose profiles (`tr`, `revolut`, …, `all-connectors`) and forwards
+  `APP_SIDECAR_API_KEY` to both `app` and each sidecar, so Trade Republic and other browser
+  connectors no longer fail with "sidecar is unreachable" on SQLite Docker deployments. Without a
+  profile, `docker/compose.sqlite.yml` still starts only the `app` container.
+- **24H chart and holding edits for employee-savings funds.** The 24H net-worth chart no longer
+  asks Yahoo for market quotes on Crédit Mutuel Épargne Salariale and Natixis Interépargne funds,
+  keeping them flat at the site's valuation instead of returning 404s on fund codes or substituting
+  a matching ticker's hourly series. Editing a holding's buy-in on those synced accounts also keeps
+  the site's valuation instead of clearing it until the next sync.
+- **Safety-net CTA opens the allocation targets modal.** On Analysis → Pyramid, clicking the
+  "Set monthly expenses" button in the Safety net card now opens the "My targets" modal with focus
+  on the compulsory monthly expenses input instead of navigating to Settings → Profile, where that
+  field does not exist. The surrounding hints across all four locales now also state that monthly
+  expenses are configured in "My targets".
 - **Enable Banking callback on Picsou Desktop (#590).** Connecting or reconnecting a bank through
   Enable Banking in the desktop app now opens the bank's authorization flow in a dedicated
   "Enable Banking" WebView window instead of navigating the main window away. Any redirect whose
@@ -48,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Retraite Entreprises", moved the saver's space and stopped showing the saver number; every sync
   failed with an upstream format error. Plans now take an id without that number, and an
   account imported before moves to it with its history.
+- **Crédit Mutuel Épargne Salariale funds keep the site's valuation.** Like Natixis Interépargne,
+  CMES funds are no longer priced from market quotes: a page that values the account, the hourly
+  price refresh and the price backfill no longer ask Yahoo for their `CMES-<fund code>` tickers
+  (a 404 every time), and a fund with an ISIN shows the site's value instead of a market quote.
 - **BPCE insurer contract classification after provider rename (#487).** Caisse d'Epargne and
   Banque Populaire synced PER and assurance-vie contracts are now classified from their stable
   sync provenance (`ce_` / `bp_` external account ID prefix) and exposed via `isInsurerContract`

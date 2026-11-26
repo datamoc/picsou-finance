@@ -367,8 +367,8 @@
       "leverageBonus": "Bonus de apalancamiento",
       "notRated": "sin evaluar",
       "misplaced": "El {{value}} de tu patrimonio tendría que moverse para alcanzar tus objetivos.",
-      "safetyNetUnknownHint": "Indica tus gastos mensuales obligatorios para que se evalúe el colchón de seguridad.",
-      "notRatedYet": "Aún sin puntuación: indique sus gastos mensuales o invierta más allá de su colchón."
+      "safetyNetUnknownHint": "Indica tus gastos mensuales obligatorios en «Mis objetivos» para que se evalúe el colchón de seguridad.",
+      "notRatedYet": "Aún sin puntuación: indica tus gastos mensuales en «Mis objetivos» o invierte más allá de tu colchón."
     },
     "safetyNet": {
       "title": "Colchón de seguridad y reparto",
@@ -377,7 +377,7 @@
       "covered": "Cubierto",
       "excess": "Excedente",
       "excessHint": "Lo que supera el objetivo es liquidez por recolocar: no entra en el reparto de abajo.",
-      "unknown": "Indica tus gastos mensuales obligatorios para definir el objetivo de tu colchón.",
+      "unknown": "Indica tus gastos mensuales obligatorios en «Mis objetivos» para definir el objetivo de tu colchón.",
       "dailyCash": "Tus cuentas corrientes tienen",
       "dailyCashHint": "no contabilizado ni en el colchón ni en el reparto.",
       "inPassbooks": "en cuentas de ahorro.",
@@ -1012,6 +1012,7 @@
       "active": "Conectado",
       "EXPIRED": "Caducado",
       "FAILED": "Fallido",
+      "NO_ACCOUNTS": "Sin cuentas",
       "ERROR": "Error",
       "TOTP_REQUIRED": "Código 2FA requerido"
     },
@@ -1035,6 +1036,8 @@
       "callbackCompleting": "Recuperando cuentas...",
       "callbackDone": "¡Cuentas sincronizadas!",
       "callbackError": "Error de sincronización",
+      "noAccountsError": "Enable Banking autorizó la conexión pero no compartió ninguna cuenta. Si tu aplicación Enable Banking está en modo restringido, vincula las cuentas de este banco en el Control Panel de Enable Banking y vuelve a conectar. También puede ocurrir si no se seleccionó ninguna cuenta en la pantalla de consentimiento del banco.",
+      "restrictedModeNote": "En modo restringido, vincula primero las cuentas de cada banco en el Control Panel de Enable Banking antes de añadirlo aquí.",
       "initiateError": "Fallo al conectar",
       "psd2ScopeNote": "Enable Banking sincroniza cuentas corrientes y, si tu banco las comparte, cuentas de ahorro. Para PEA y seguros de vida: usa Trade Republic, Boursobank, Finary o añádelos manualmente.",
       "wiseJarsMissing": "Los Jars de Wise solo llegan por Enable Banking si están seleccionados en el Control Panel de Enable Banking. Usa el conector Wise Jars solo si faltan aquí, no ambos, o se contarán por duplicado.",
@@ -2452,6 +2455,7 @@
       "saved": "Guardado",
       "ready": "Enable Banking está listo.",
       "incomplete": "Enable Banking no está completamente configurado. Falta: {{fields}}. La búsqueda de bancos y la sincronización fallarán hasta que se resuelva.",
+      "restrictedModeNote": "En modo restringido («Activate by linking accounts»), Enable Banking solo puede leer las cuentas vinculadas a esta aplicación en el Control Panel de Enable Banking. Vincula allí primero las cuentas de cada banco antes de añadirlo en Picsou.",
       "keypair": {
         "title": "Clave privada",
         "statusPresent": "Hay una clave privada en el servidor.",
