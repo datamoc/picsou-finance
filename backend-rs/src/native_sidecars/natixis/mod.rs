@@ -9,6 +9,7 @@
 
 pub mod contract;
 pub mod operations_parser;
+mod passkey;
 mod pending;
 pub mod savings_parser;
 
@@ -42,6 +43,7 @@ use self::operations_parser::{
     DEFAULT_API_ORIGIN, FinishedDemand, finished_demands_with_origin, operation_fund_ids,
     parse_operations, quote_path_segment,
 };
+pub use self::passkey::PasskeyBridge;
 use self::pending::{LoginState, PendingEntry, PendingStore};
 use self::savings_parser::{SavingsFormatError, fund_code, fund_ids, parse_plans};
 use crate::clock::{Clock, SystemClock};
