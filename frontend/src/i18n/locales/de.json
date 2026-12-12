@@ -499,6 +499,7 @@
       "cashPct": "Geldmarkt (%)",
       "mixTotal": "Summe: {{total}}",
       "mixMustEqual100": "Die Summe muss 100 % ergeben.",
+      "regionAverageHint": "Wenn Picsou entscheidet, wird die durchschnittliche Sektor- und Länderverteilung dieser Region angewendet.",
       "scopeHint": "Diese Einordnung gilt für {{ticker}} überall, wo Sie es halten, und übersteht die Synchronisierung.",
       "listTitle": "Einzuordnende Positionen",
       "missing": "fehlt: {{fields}}",

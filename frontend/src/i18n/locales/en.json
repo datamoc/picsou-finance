@@ -510,6 +510,7 @@
       "cashPct": "Money market (%)",
       "mixTotal": "Total: {{total}}",
       "mixMustEqual100": "Percentages must sum to 100%.",
+      "regionAverageHint": "Leaving Picsou to decide applies the average sector and country breakdown for this region.",
       "scopeHint": "This classification applies to {{ticker}} wherever you hold it, and survives syncing.",
       "listTitle": "Lines to classify",
       "missing": "missing: {{fields}}",

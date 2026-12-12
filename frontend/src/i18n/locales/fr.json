@@ -510,6 +510,7 @@
       "cashPct": "Monétaire (%)",
       "mixTotal": "Total : {{total}}",
       "mixMustEqual100": "La somme doit être égale à 100 %.",
+      "regionAverageHint": "En laissant Picsou décider, la répartition sectorielle et géographique moyenne de cette zone sera appliquée.",
       "scopeHint": "Ce classement s'applique à {{ticker}} partout où vous le détenez, et survit aux synchronisations.",
       "listTitle": "Lignes à classer",
       "missing": "Informations manquantes : {{fields}}",

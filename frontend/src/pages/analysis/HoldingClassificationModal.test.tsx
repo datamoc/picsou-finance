@@ -126,6 +126,7 @@ describe('HoldingClassificationModal', () => {
     await screen.findByText('common.save')
 
     chooseSelectOption(screen.getByLabelText('analysis.classification.country'), 'XD')
+    expect(screen.getByText('analysis.classification.regionAverageHint')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('switch', { name: 'analysis.classification.complexProduct' }))
 
     fireEvent.change(screen.getByLabelText('analysis.classification.equityPct'), {

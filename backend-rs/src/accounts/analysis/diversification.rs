@@ -459,6 +459,7 @@ pub async fn diversification(
         let origin = origins.get(ticker);
         let mut placed_sector = false;
         let mut placed_country = false;
+        let over_country = over.and_then(|o| o.country_key.as_deref());
         // The member's verdict beats anything inferred, field by field.
         if let Some(sector) = over.and_then(|o| o.sector_key.as_deref()) {
             sector_totals.add(sector, ticker, value);
@@ -466,13 +467,24 @@ pub async fn diversification(
             sector_mixed = true;
             placed_sector = true;
         }
-        if let Some(country) = over.and_then(|o| o.country_key.as_deref()) {
-            country_totals.add(country, ticker, value);
+        if let Some(country) = over_country {
+            if let Some(weights) = region_country_weights(country) {
+                spread_weights(weights, ticker, value, &mut country_totals);
+            } else {
+                country_totals.add(country, ticker, value);
+                country_mixed = true;
+            }
             country_classified += value;
-            country_mixed = true;
             placed_country = true;
         }
         let Some(profile) = raw_profile.filter(|p| p.was_looked_up()) else {
+            if !placed_sector
+                && let Some(weights) = over_country.and_then(region_sector_weights)
+            {
+                spread_weights(weights, ticker, value, &mut sector_totals);
+                sector_classified += value;
+                placed_sector = true;
+            }
             if !placed_sector {
                 push_axis_unclassified(
                     &mut sector_unclassified,
@@ -534,6 +546,10 @@ pub async fn diversification(
                 sector_totals.add(sector, ticker, value);
                 sector_classified += value;
                 sector_mixed = true;
+                placed_sector = true;
+            } else if let Some(weights) = over_country.and_then(region_sector_weights) {
+                spread_weights(weights, ticker, value, &mut sector_totals);
+                sector_classified += value;
                 placed_sector = true;
             } else {
                 push_axis_unclassified(
@@ -918,4 +934,205 @@ fn securities_in(
         }
     }
     out
+}
+
+/// Average market-cap country weights (in basis points of 100%, i.e. tenths of a percent: `710` = 71.0%)
+/// for the four broad regional zones (`XW` World / MSCI ACWI, `XD` World ex-EM / MSCI World,
+/// `XE` Europe / MSCI Europe, `XM` Emerging Markets / MSCI EM). Every table sums to `1000` (100.0%).
+const REGION_COUNTRIES_XW: &[(&str, i64)] = &[
+    ("US", 640),
+    ("JP", 50),
+    ("GB", 34),
+    ("CN", 30),
+    ("CA", 28),
+    ("FR", 26),
+    ("CH", 22),
+    ("DE", 21),
+    ("TW", 21),
+    ("IN", 20),
+    ("AU", 17),
+    ("KR", 12),
+    ("NL", 11),
+    ("other", 68),
+];
+
+const REGION_COUNTRIES_XD: &[(&str, i64)] = &[
+    ("US", 710),
+    ("JP", 55),
+    ("GB", 38),
+    ("CA", 31),
+    ("FR", 29),
+    ("CH", 25),
+    ("DE", 24),
+    ("AU", 19),
+    ("NL", 12),
+    ("SE", 9),
+    ("DK", 8),
+    ("ES", 7),
+    ("IT", 7),
+    ("other", 26),
+];
+
+const REGION_COUNTRIES_XE: &[(&str, i64)] = &[
+    ("GB", 225),
+    ("FR", 170),
+    ("CH", 150),
+    ("DE", 145),
+    ("NL", 75),
+    ("SE", 50),
+    ("ES", 45),
+    ("IT", 45),
+    ("DK", 40),
+    ("BE", 15),
+    ("FI", 15),
+    ("NO", 10),
+    ("IE", 5),
+    ("other", 10),
+];
+
+const REGION_COUNTRIES_XM: &[(&str, i64)] = &[
+    ("CN", 275),
+    ("TW", 195),
+    ("IN", 190),
+    ("KR", 105),
+    ("BR", 45),
+    ("other", 190),
+];
+
+/// Average sector weights (tenths of a percent, summing to `1000` = 100.0%) for each regional zone,
+/// applied when the member sets a broad region and leaves Sector to "Let Picsou decide" on a fund
+/// with no provider look-through data.
+const REGION_SECTORS_XW: &[(&str, i64)] = &[
+    ("technology", 250),
+    ("financial_services", 165),
+    ("healthcare", 105),
+    ("industrials", 105),
+    ("consumer_cyclical", 105),
+    ("communication_services", 80),
+    ("consumer_defensive", 65),
+    ("energy", 40),
+    ("basic_materials", 40),
+    ("utilities", 25),
+    ("real_estate", 20),
+];
+
+const REGION_SECTORS_XD: &[(&str, i64)] = &[
+    ("technology", 250),
+    ("financial_services", 160),
+    ("healthcare", 115),
+    ("industrials", 110),
+    ("consumer_cyclical", 105),
+    ("communication_services", 80),
+    ("consumer_defensive", 65),
+    ("energy", 40),
+    ("basic_materials", 35),
+    ("utilities", 25),
+    ("real_estate", 15),
+];
+
+const REGION_SECTORS_XE: &[(&str, i64)] = &[
+    ("financial_services", 200),
+    ("industrials", 175),
+    ("healthcare", 155),
+    ("consumer_defensive", 105),
+    ("consumer_cyclical", 95),
+    ("technology", 80),
+    ("basic_materials", 60),
+    ("energy", 50),
+    ("utilities", 40),
+    ("communication_services", 30),
+    ("real_estate", 10),
+];
+
+const REGION_SECTORS_XM: &[(&str, i64)] = &[
+    ("technology", 240),
+    ("financial_services", 230),
+    ("consumer_cyclical", 135),
+    ("communication_services", 95),
+    ("basic_materials", 65),
+    ("industrials", 65),
+    ("consumer_defensive", 50),
+    ("energy", 50),
+    ("healthcare", 35),
+    ("utilities", 25),
+    ("real_estate", 10),
+];
+
+fn region_country_weights(code: &str) -> Option<&'static [(&'static str, i64)]> {
+    match code {
+        "XW" => Some(REGION_COUNTRIES_XW),
+        "XD" => Some(REGION_COUNTRIES_XD),
+        "XE" => Some(REGION_COUNTRIES_XE),
+        "XM" => Some(REGION_COUNTRIES_XM),
+        _ => None,
+    }
+}
+
+fn region_sector_weights(code: &str) -> Option<&'static [(&'static str, i64)]> {
+    match code {
+        "XW" => Some(REGION_SECTORS_XW),
+        "XD" => Some(REGION_SECTORS_XD),
+        "XE" => Some(REGION_SECTORS_XE),
+        "XM" => Some(REGION_SECTORS_XM),
+        _ => None,
+    }
+}
+
+/// Spreads `value` across a regional benchmark table whose tenths-of-a-percent weights sum to 1000,
+/// assigning any rounding remainder to the last slice so the total placed equals `value` exactly.
+fn spread_weights(
+    weights: &[(&str, i64)],
+    ticker: &str,
+    value: Decimal,
+    totals: &mut AxisTotals,
+) {
+    let thousand = Decimal::from(1000);
+    let mut allocated = Decimal::ZERO;
+    for (idx, (label, tenths)) in weights.iter().enumerate() {
+        let part = if idx + 1 == weights.len() {
+            value - allocated
+        } else {
+            divide(value * Decimal::from(*tenths), thousand, SCALE, HALF_UP)
+        };
+        if part > Decimal::ZERO {
+            totals.add(label, ticker, part);
+            allocated += part;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn regional_country_and_sector_benchmarks_sum_to_100_percent() {
+        for code in ["XW", "XD", "XE", "XM"] {
+            let countries = region_country_weights(code).expect("country weights");
+            let c_sum: i64 = countries.iter().map(|(_, w)| *w).sum();
+            assert_eq!(c_sum, 1000, "country weights for {code} must sum to 100.0%");
+
+            let sectors = region_sector_weights(code).expect("sector weights");
+            let s_sum: i64 = sectors.iter().map(|(_, w)| *w).sum();
+            assert_eq!(s_sum, 1000, "sector weights for {code} must sum to 100.0%");
+        }
+        assert!(region_country_weights("FR").is_none());
+        assert!(region_sector_weights("FR").is_none());
+    }
+
+    #[test]
+    fn spread_weights_conserves_exact_total_value() {
+        let mut totals = AxisTotals::default();
+        let amount = Decimal::new(12_507_41, 2);
+        spread_weights(
+            region_country_weights("XD").unwrap(),
+            "FCPE-MIX",
+            amount,
+            &mut totals,
+        );
+        let sum: Decimal = totals.labels.iter().map(|(_, v, _)| *v).sum();
+        assert_eq!(sum, amount);
+        assert!(totals.labels.iter().any(|(l, _, _)| l == "US"));
+        assert!(totals.labels.iter().any(|(l, _, _)| l == "FR"));
+    }
 }

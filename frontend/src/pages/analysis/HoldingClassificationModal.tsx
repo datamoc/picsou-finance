@@ -142,6 +142,7 @@ function ClassificationForm({
 
   const inferredSector = current.inferredSectorKey
   const inferredCountry = current.inferredCountryKey
+  const isRegionSelected = (REGION_KEYS as readonly string[]).includes(country)
 
   return (
     <>
@@ -173,6 +174,11 @@ function ClassificationForm({
               {t('analysis.classification.inferred', {
                 value: t(`holdings.insight.sectorNames.${inferredSector}`, inferredSector),
               })}
+            </p>
+          )}
+          {sector === '' && isRegionSelected && (
+            <p className="text-xs text-muted-foreground">
+              {t('analysis.classification.regionAverageHint')}
             </p>
           )}
         </div>
