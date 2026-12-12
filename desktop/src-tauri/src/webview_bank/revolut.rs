@@ -16,20 +16,20 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use axum::http::StatusCode;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use uuid::Uuid;
 
 use super::bnp::{
-    ApiError, StoredCookie, WebviewStartResponse, WebviewStatusResponse, build_cookie_header,
-    merge_set_cookies, random_hex, unwrap_eval_string,
+    build_cookie_header, merge_set_cookies, random_hex, unwrap_eval_string, ApiError, StoredCookie,
+    WebviewStartResponse, WebviewStatusResponse,
 };
 use super::revolut_parsers::{self, RevolutHarvestPayload};
 use super::{
-    EvalPollError, PENDING_SENTINEL, check_navigation_scheme, document_ready_complete,
-    enforce_main_frame_url, is_domain_or_subdomain, poll_webview_slot, read_capped_text,
+    check_navigation_scheme, document_ready_complete, enforce_main_frame_url,
+    is_domain_or_subdomain, poll_webview_slot, read_capped_text, EvalPollError, PENDING_SENTINEL,
 };
 
 const APP_URL: &str = "https://app.revolut.com/";

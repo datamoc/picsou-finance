@@ -31,8 +31,7 @@ pub fn register(routes: &mut Routes) {
         .delete("/api/linxea/session", clear);
 }
 
-const RATE_LIMITED: &str =
-    "Too many Linxea authentication attempts. Please wait before retrying.";
+const RATE_LIMITED: &str = "Too many Linxea authentication attempts. Please wait before retrying.";
 static SIX_DIGITS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{6}$").expect("regex"));
 static EMAIL_OR_IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$|^[A-Za-z0-9._-]{1,100}$").expect("regex")
@@ -49,7 +48,12 @@ impl Validate for InitiateRequest {
         let (login, password) = (self.login.as_deref(), self.password.as_deref());
         e.not_blank("login", login)
             .size("login", login, 0, 200)
-            .pattern_default("login", login, &EMAIL_OR_IDENTIFIER, r"[^\s@]+@[^\s@]+\.[^\s@]+");
+            .pattern_default(
+                "login",
+                login,
+                &EMAIL_OR_IDENTIFIER,
+                r"[^\s@]+@[^\s@]+\.[^\s@]+",
+            );
         e.not_blank("password", password)
             .size("password", password, 0, 200);
     }

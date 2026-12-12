@@ -16,12 +16,12 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
-use crate::supervisor::{LOOPBACK, Layout, Shared, Signal, child, end};
+use crate::supervisor::{child, end, Layout, Shared, Signal, LOOPBACK};
 
 /// Binds an ephemeral loopback socket inside the sidecar process itself (so the port is never
 /// released between allocation and bind), writes the chosen port atomically to

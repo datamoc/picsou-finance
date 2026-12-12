@@ -596,7 +596,11 @@ mod tests {
         static_files.sort();
         assert_eq!(
             static_files,
-            vec!["desktop-hello.json", "error-page.json", "passkey-prompt.json"]
+            vec![
+                "desktop-hello.json",
+                "error-page.json",
+                "passkey-prompt.json"
+            ]
         );
 
         let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
@@ -621,11 +625,9 @@ mod tests {
             "plugin:event|unlisten",
         ];
 
-        assert!(
-            authority
-                .resolve_access("restore_backup", "main", "main", &tauri::ipc::Origin::Local)
-                .is_some()
-        );
+        assert!(authority
+            .resolve_access("restore_backup", "main", "main", &tauri::ipc::Origin::Local)
+            .is_some());
         for cmd in cmds {
             assert!(
                 authority
@@ -655,33 +657,25 @@ mod tests {
                     "{cmd} on {origin}"
                 );
             }
-            assert!(
-                authority
-                    .resolve_access(
-                        cmd,
-                        "enable-banking-auth-1",
-                        "enable-banking-auth-1",
-                        &bound
-                    )
-                    .is_none()
-            );
+            assert!(authority
+                .resolve_access(
+                    cmd,
+                    "enable-banking-auth-1",
+                    "enable-banking-auth-1",
+                    &bound
+                )
+                .is_none());
         }
 
-        assert!(
-            authority
-                .resolve_access("restore_backup", "main", "main", &tauri::ipc::Origin::Local)
-                .is_some()
-        );
-        assert!(
-            authority
-                .resolve_access("restore_backup", "main", "main", &bound)
-                .is_none()
-        );
-        assert!(
-            authority
-                .resolve_access("restore_backup", "main", "main", &rejected[0])
-                .is_none()
-        );
+        assert!(authority
+            .resolve_access("restore_backup", "main", "main", &tauri::ipc::Origin::Local)
+            .is_some());
+        assert!(authority
+            .resolve_access("restore_backup", "main", "main", &bound)
+            .is_none());
+        assert!(authority
+            .resolve_access("restore_backup", "main", "main", &rejected[0])
+            .is_none());
     }
 
     #[test]

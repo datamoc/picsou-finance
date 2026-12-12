@@ -22,13 +22,13 @@ use uuid::Uuid;
 
 use super::amex_parsers::{self, AccountPayload};
 use super::bnp::{
-    ApiError, StoredCookie, WebviewStartResponse, WebviewStatusResponse, build_cookie_header,
-    merge_set_cookies, random_hex, sha256_hex,
+    build_cookie_header, merge_set_cookies, random_hex, sha256_hex, ApiError, StoredCookie,
+    WebviewStartResponse, WebviewStatusResponse,
 };
 use super::{
-    EvalPollError, PENDING_SENTINEL, ReadBodyError, check_navigation_scheme,
-    document_ready_complete, enforce_main_frame_url, is_domain_or_subdomain, poll_webview_slot,
-    read_capped_text,
+    check_navigation_scheme, document_ready_complete, enforce_main_frame_url,
+    is_domain_or_subdomain, poll_webview_slot, read_capped_text, EvalPollError, ReadBodyError,
+    PENDING_SENTINEL,
 };
 
 const LOGIN_URL: &str = "https://www.americanexpress.com/fr-fr/account/login/";

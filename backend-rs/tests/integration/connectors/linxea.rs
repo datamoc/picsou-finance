@@ -15,13 +15,7 @@ fn n(number: &str) -> Value {
     serde_json::from_str(number).expect("JSON number")
 }
 
-fn position(
-    isin: Option<&str>,
-    symbol: &str,
-    quantity: &str,
-    value: &str,
-    pnl: &str,
-) -> Value {
+fn position(isin: Option<&str>, symbol: &str, quantity: &str, value: &str, pnl: &str) -> Value {
     json!({
         "isin": isin, "symbol": symbol, "label": format!("{symbol} support"),
         "quantity": n(quantity), "buyingPriceEur": 80, "currentPrice": 100,
@@ -69,7 +63,9 @@ async fn initiate_relays_the_emailed_code_challenge_and_stores_nothing() {
     let sidecar = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/initiate"))
-        .and(body_json(json!({ "login": "michel@example.com", "password": "secret" })))
+        .and(body_json(
+            json!({ "login": "michel@example.com", "password": "secret" }),
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "processId": "p-1", "mfaRequired": true, "mfaType": "EMAIL_CODE"
         })))
@@ -114,7 +110,13 @@ async fn complete_writes_the_contract_and_its_supports() {
             "PER",
             vec![
                 euro,
-                position(Some("IE000BI8OT95"), "IE000BI8OT95", "26.59244", "4086.73", "354.21"),
+                position(
+                    Some("IE000BI8OT95"),
+                    "IE000BI8OT95",
+                    "26.59244",
+                    "4086.73",
+                    "354.21"
+                ),
             ],
             "4093.72"
         )]),
@@ -175,7 +177,12 @@ async fn complete_writes_the_contract_and_its_supports() {
     assert_eq!(
         rows,
         vec![
-            ("IE000BI8OT95".into(), d("26.59244"), d("4086.73"), d("354.21")),
+            (
+                "IE000BI8OT95".into(),
+                d("26.59244"),
+                d("4086.73"),
+                d("354.21")
+            ),
             ("LINXEA_FONDSPERNG".into(), d("1"), d("6.99"), d("0")),
         ]
     );

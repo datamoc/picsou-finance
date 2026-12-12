@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use chrono::{DateTime, Local, NaiveDateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -24,9 +24,9 @@ use tauri::{
 use uuid::Uuid;
 
 use super::{
-    EvalPollError, PENDING_SENTINEL, ReadBodyError, check_navigation_scheme,
-    document_ready_complete, enforce_main_frame_url, is_allowed_main_frame_with,
-    is_domain_or_subdomain, poll_webview_slot, read_capped_text,
+    check_navigation_scheme, document_ready_complete, enforce_main_frame_url,
+    is_allowed_main_frame_with, is_domain_or_subdomain, poll_webview_slot, read_capped_text,
+    EvalPollError, ReadBodyError, PENDING_SENTINEL,
 };
 
 use super::bnp_parsers::{

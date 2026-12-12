@@ -58,7 +58,7 @@ pub fn is_fund_code(ticker: &str) -> bool {
         LINXEA_FUND_CODE_PREFIX,
     ]
     .iter()
-        .any(|prefix| upper.starts_with(prefix))
+    .any(|prefix| upper.starts_with(prefix))
 }
 
 /// AccountService.isProviderValued: a synced CORUM Life contract, or a provider-valued provider.

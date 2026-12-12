@@ -1036,10 +1036,7 @@ mod tests {
             macos_bundle_root(Path::new("/Applications/Picsou.app/Contents/MacOS/picsou")),
             Some(PathBuf::from("/Applications/Picsou.app"))
         );
-        assert_eq!(
-            macos_bundle_root(Path::new("/usr/local/bin/picsou")),
-            None
-        );
+        assert_eq!(macos_bundle_root(Path::new("/usr/local/bin/picsou")), None);
         assert_eq!(
             macos_bundle_root(Path::new("/tmp/Picsou.app/Contents/NotMacOS/picsou")),
             None
@@ -1052,14 +1049,8 @@ mod tests {
             macos_bundle_root(Path::new("/tmp/NotABundle/Contents/MacOS/picsou")),
             None
         );
-        assert_eq!(
-            macos_bundle_root(Path::new("/Contents/MacOS/picsou")),
-            None
-        );
-        assert_eq!(
-            macos_bundle_root(Path::new("Contents/MacOS/picsou")),
-            None
-        );
+        assert_eq!(macos_bundle_root(Path::new("/Contents/MacOS/picsou")), None);
+        assert_eq!(macos_bundle_root(Path::new("Contents/MacOS/picsou")), None);
     }
 
     #[test]
@@ -1085,10 +1076,7 @@ mod tests {
             OsString::from(INSTALL_ARG),
             OsString::from("--custom"),
         ];
-        assert_eq!(
-            relaunch_args(&raw, true),
-            vec![OsString::from("--custom")]
-        );
+        assert_eq!(relaunch_args(&raw, true), vec![OsString::from("--custom")]);
         assert_eq!(
             relaunch_args(&raw, false),
             vec![OsString::from(crate::HIDDEN), OsString::from("--custom")]
