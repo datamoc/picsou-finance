@@ -1407,6 +1407,9 @@
     },
     "bourso": {
       "title": "BoursoBank",
+      "passkeyConnect": "Conectar con una passkey o llave de seguridad",
+      "passkeyWaiting": "Esperando la llave de seguridad…",
+      "passkeyFailed": "La conexión con passkey falló o no se confirmó. Comprueba que tu cuenta BoursoBank tenga una passkey e inténtalo de nuevo.",
       "customerId": "Número de cliente",
       "password": "Contraseña",
       "appValidationPrompt": "Abra la aplicación BoursoBank y valide la conexión.",
@@ -1656,6 +1659,36 @@
         "formatChanged": "Bourse Direct cambió el formato de la cartera. Tus datos existentes no se modificaron.",
         "invalidData": "Bourse Direct devolvió datos de cartera incoherentes. Tus datos existentes no se modificaron.",
         "serverError": "No se pudo contactar con Bourse Direct. Inténtalo de nuevo."
+      }
+    },
+    "linxea": {
+      "title": "Linxea",
+      "login": "Correo / identificador",
+      "password": "Contraseña",
+      "otpCode": "Código de 6 dígitos recibido por correo",
+      "otpPrompt": "Introduce el código de 6 dígitos que Linxea acaba de enviar a tu correo.",
+      "connect": "Conectarse",
+      "connecting": "Conectando…",
+      "validate": "Validar el código",
+      "validating": "Validando…",
+      "sync": "Sincronizar",
+      "queued": "Sincronización en cola…",
+      "syncing": "Sincronizando…",
+      "syncSuccess": "Contratos sincronizados.",
+      "clearSession": "Desconectar",
+      "noSession": "Ninguna sesión activa",
+      "sessionActive": "Sesión activa",
+      "scope": "Sincroniza tus contratos PER, seguro de vida y PEA de Linxea: soportes, participaciones, precio de coste y valoración.",
+      "errors": {
+        "tooManyAttempts": "Demasiados intentos. Espera un momento.",
+        "invalidCredentials": "Correo o contraseña de Linxea no válidos.",
+        "invalidCode": "Código no válido o caducado. Reinicia el acceso.",
+        "authAttemptExpired": "El intento de autenticación ha caducado. Reinicia el acceso.",
+        "sessionExpired": "La sesión de Linxea ha caducado. Vuelve a conectarte.",
+        "portfolioIncomplete": "Linxea devolvió un contrato incompleto. Tus datos existentes no se modificaron.",
+        "formatChanged": "Linxea cambió el formato de la exportación. Tus datos existentes no se modificaron.",
+        "invalidData": "Linxea devolvió datos de contrato incoherentes. Tus datos existentes no se modificaron.",
+        "serverError": "No se pudo contactar con Linxea. Inténtalo de nuevo."
       }
     },
     "amundi": {
@@ -3147,7 +3180,12 @@
       "gross": "Valor bruto",
       "debt": "Capital pendiente",
       "net": "Valor neto",
-      "equityShare": "El {{pct}} del inmueble es realmente tuyo"
+      "equityShare": "El {{pct}} del inmueble es realmente tuyo",
+      "attach": "Asociar",
+      "detach": "Desvincular",
+      "attachable": "Créditos para asociar",
+      "attachableHint": "Solo se pueden asociar los créditos con el capital prestado indicado.",
+      "error": "No se pudo actualizar el crédito."
     },
     "summary": {
       "title": "Patrimonio inmobiliario",
@@ -3835,6 +3873,10 @@
     "autologinFailed": {
       "title": "No se ha podido iniciar sesión",
       "description": "Picsou no ha podido abrir tu sesión automáticamente. Sal de Picsou desde su icono en la bandeja del sistema y vuelve a abrirlo."
+    },
+    "hello": {
+      "button": "Continuar con Windows Hello",
+      "error": "El desbloqueo con Windows Hello ha fallado. Inténtalo de nuevo o inicia sesión con tu contraseña."
     },
     "update": {
       "bannerTitle": "Picsou {{version}} está disponible",

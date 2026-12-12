@@ -153,7 +153,7 @@ export function PropertyDetailSection({ account }: PropertyDetailSectionProps) {
         />
       )}
 
-      {line && <PropertyFinancingCard line={line} />}
+      {line && <PropertyFinancingCard line={line} canEdit={isOwner} />}
 
       <PropertyValuationChart accountId={account.id} costBasis={metadata.costBasis} />
 

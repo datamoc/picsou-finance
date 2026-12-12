@@ -1756,6 +1756,9 @@
     },
     "bourso": {
       "title": "BoursoBank",
+      "passkeyConnect": "Sign in with a passkey or security key",
+      "passkeyWaiting": "Waiting for your security key…",
+      "passkeyFailed": "Passkey sign-in failed or was not confirmed. Check that your BoursoBank account has a passkey, then try again.",
       "customerId": "Client number",
       "password": "Password",
       "appValidationPrompt": "Open the BoursoBank app and approve the sign-in.",
@@ -2005,6 +2008,36 @@
         "formatChanged": "Bourse Direct changed its portfolio format. Your existing data was kept unchanged.",
         "invalidData": "Bourse Direct returned inconsistent portfolio data. Your existing data was kept unchanged.",
         "serverError": "Could not reach Bourse Direct. Please try again."
+      }
+    },
+    "linxea": {
+      "title": "Linxea",
+      "login": "E-mail / username",
+      "password": "Password",
+      "otpCode": "6-digit code sent by e-mail",
+      "otpPrompt": "Enter the 6-digit code Linxea just sent to your e-mail address.",
+      "connect": "Sign in",
+      "connecting": "Signing in…",
+      "validate": "Validate the code",
+      "validating": "Validating…",
+      "sync": "Sync",
+      "queued": "Sync queued…",
+      "syncing": "Syncing…",
+      "syncSuccess": "Contracts synced.",
+      "clearSession": "Disconnect",
+      "noSession": "No active session",
+      "sessionActive": "Session active",
+      "scope": "Syncs your Linxea PER, life-insurance and PEA contracts: supports, units, cost basis and valuation.",
+      "errors": {
+        "tooManyAttempts": "Too many attempts. Please wait.",
+        "invalidCredentials": "Invalid Linxea e-mail or password.",
+        "invalidCode": "Invalid or expired code. Start the login again.",
+        "authAttemptExpired": "The authentication attempt expired. Start the login again.",
+        "sessionExpired": "The Linxea session expired. Please reconnect.",
+        "portfolioIncomplete": "Linxea returned an incomplete contract. Your existing data was kept unchanged.",
+        "formatChanged": "Linxea changed its export format. Your existing data was kept unchanged.",
+        "invalidData": "Linxea returned inconsistent contract data. Your existing data was kept unchanged.",
+        "serverError": "Could not reach Linxea. Please try again."
       }
     },
     "amundi": {
@@ -3511,7 +3544,12 @@
       "gross": "Gross value",
       "debt": "Outstanding debt",
       "net": "Net value",
-      "equityShare": "{{pct}} of the property is genuinely yours"
+      "equityShare": "{{pct}} of the property is genuinely yours",
+      "attach": "Attach",
+      "detach": "Detach",
+      "attachable": "Loans to attach",
+      "attachableHint": "Only loans with their borrowed amount filled in can be attached.",
+      "error": "Could not update the loan."
     },
     "summary": {
       "title": "Property wealth",
@@ -3835,6 +3873,10 @@
     "autologinFailed": {
       "title": "Could not sign you in",
       "description": "Picsou could not open your session automatically. Quit Picsou from its tray icon, then start it again."
+    },
+    "hello": {
+      "button": "Continue with Windows Hello",
+      "error": "Windows Hello unlock failed. Try again or sign in with your password."
     },
     "update": {
       "bannerTitle": "Picsou {{version}} is available",

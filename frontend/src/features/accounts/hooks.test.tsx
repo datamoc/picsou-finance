@@ -5,7 +5,10 @@ import type { ReactNode } from 'react'
 import { QUERY_STALE_TIMES } from '@/lib/constants'
 import type { DashboardData } from '@/types/api'
 
-const { holdings, prices, list, updateScpiPosition, updateOwnership, get, accountHistory, importExecute } = vi.hoisted(() => ({
+const {
+  holdings, prices, list, updateScpiPosition, updateOwnership, get, accountHistory, importExecute,
+  updateDebtMetadata, create, update, remove,
+} = vi.hoisted(() => ({
   holdings: vi.fn(),
   prices: vi.fn(),
   list: vi.fn(),
@@ -14,6 +17,10 @@ const { holdings, prices, list, updateScpiPosition, updateOwnership, get, accoun
   get: vi.fn(),
   accountHistory: vi.fn(),
   importExecute: vi.fn(),
+  updateDebtMetadata: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
 }))
 
 const { getHistory } = vi.hoisted(() => ({
@@ -27,7 +34,10 @@ const { dashboardGet, dashboardGetPnl, dashboardGetIntraday } = vi.hoisted(() =>
 }))
 
 vi.mock('./api', () => ({
-  accountsApi: { holdings, prices, list, updateScpiPosition, updateOwnership, get, history: accountHistory, importExecute },
+  accountsApi: {
+    holdings, prices, list, updateScpiPosition, updateOwnership, get, history: accountHistory,
+    importExecute, updateDebtMetadata, create, update, delete: remove,
+  },
 }))
 
 vi.mock('@/features/history/api', () => ({ historyApi: { getHistory } }))
@@ -35,7 +45,11 @@ vi.mock('@/features/dashboard/api', () => ({
   dashboardApi: { get: dashboardGet, getPnl: dashboardGetPnl, getIntraday: dashboardGetIntraday },
 }))
 
-const { useAccount, useAccountHistory, useExecuteImport, useHoldingsWithLivePrices, usePortfolio, useUpdateOwnership, useUpdateScpiPosition } = await import('./hooks')
+const {
+  useAccount, useAccountHistory, useCreateAccount, useDeleteAccount, useExecuteImport,
+  useHoldingsWithLivePrices, usePortfolio, useUpdateAccount, useUpdateDebtMetadata,
+  useUpdateOwnership, useUpdateScpiPosition,
+} = await import('./hooks')
 const { useHistory } = await import('@/features/history/hooks')
 const { useDashboard, usePnl } = await import('@/features/dashboard/hooks')
 
@@ -802,6 +816,86 @@ describe('useUpdateOwnership', () => {
     }
     for (const key of unrelatedKeys) {
       expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
+    }
+  })
+})
+
+describe('useUpdateDebtMetadata', () => {
+  it('invalidates the real-estate summary so a newly linked loan moves the net value', async () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const keys = [
+      ['accounts', 42],
+      ['loan-summary', 42],
+      ['dashboard'],
+      ['real-estate', 'summary'],
+    ]
+    const unrelatedKeys = [['accounts', 99]]
+    keys.forEach(key => client.setQueryData(key, { previous: true }))
+    unrelatedKeys.forEach(key => client.setQueryData(key, { previous: true }))
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    updateDebtMetadata.mockResolvedValue({})
+    const { result } = renderHook(() => useUpdateDebtMetadata(), { wrapper })
+    const data = { linkedAccountId: 8, borrowedAmount: 200000 }
+    await act(() => result.current.mutateAsync({ id: 42, data }))
+
+    expect(updateDebtMetadata).toHaveBeenCalledWith(42, data)
+    for (const key of keys) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
+    }
+    for (const key of unrelatedKeys) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
+    }
+  })
+})
+
+describe('account mutations refresh the property roll-up', () => {
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const keys = [['real-estate', 'summary']]
+    keys.forEach(key => client.setQueryData(key, { previous: true }))
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    return { client, keys, wrapper }
+  }
+
+  it('invalidates it when a property is created', async () => {
+    const { client, keys, wrapper } = setup()
+    create.mockResolvedValue({ id: 8, type: 'REAL_ESTATE' })
+    const { result } = renderHook(() => useCreateAccount(), { wrapper })
+    await act(() => result.current.mutateAsync({
+      name: 'Maison', type: 'REAL_ESTATE', currency: 'EUR', isManual: true,
+    }))
+
+    for (const key of keys) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
+    }
+  })
+
+  it('invalidates it when a property is renamed', async () => {
+    const { client, keys, wrapper } = setup()
+    update.mockResolvedValue({ id: 8, type: 'REAL_ESTATE' })
+    const { result } = renderHook(() => useUpdateAccount(), { wrapper })
+    await act(() => result.current.mutateAsync({
+      id: 8,
+      data: { name: 'Maison de campagne', type: 'REAL_ESTATE', currency: 'EUR', isManual: true },
+    }))
+
+    for (const key of keys) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
+    }
+  })
+
+  it('invalidates it when a property or loan is deleted', async () => {
+    const { client, keys, wrapper } = setup()
+    remove.mockResolvedValue(undefined)
+    const { result } = renderHook(() => useDeleteAccount(), { wrapper })
+    await act(() => result.current.mutateAsync(8))
+
+    for (const key of keys) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
     }
   })
 })

@@ -1,6 +1,6 @@
 # Feature: Real estate valuation
 
-> Last updated: 2026-08-10
+> Last updated: 2026-11-27
 
 ## Context
 
@@ -67,7 +67,8 @@ Daily snapshot job (unchanged) picks up the new balance -> gain curve for free
 - `components/property/AddressAutocomplete.tsx` — debounced, proxied through the backend
 - `components/property/PropertyValuationCard.tsx` — estimate, band, method disclosure
 - `components/property/PropertyValuationChart.tsx` — value over time vs cost basis
-- `components/property/PropertyFinancingCard.tsx` — linked loans and equity
+- `components/property/PropertyFinancingCard.tsx` — gross/debt/net, linked loans, and the
+  owner's attach/detach controls
 - `components/property/RealEstateSummaryCard.tsx` — dashboard roll-up
 
 ### What the account list sees
@@ -83,6 +84,21 @@ account card (see [accounts-overview.md](./accounts-overview.md#account-card-ana
   rather than tracked on the account so a property valued before the field existed reports
   its real date immediately, instead of waiting for the next monthly refresh. That is one
   extra query per property in the account list, on top of the metadata lookup already there.
+
+### Linking a loan from the property
+
+The account form on a `LOAN` already offers a "linked asset" field. The property sheet is the
+other direction: `PropertyFinancingCard` lists the loans already financing the property and,
+for its owner, the loans that can still be attached (a `LOAN` the member administers, with a
+`debt` row, not linked to any property yet). Attaching writes
+`PUT /api/accounts/{loanId}/debt` with `linkedAccountId = propertyId`; detaching sends `null`.
+The endpoint is an **upsert of the whole debt row**, so the card resends every field of the
+loan's existing `debt` rather than only the link — sending the link alone would blank the rate,
+the dates and the lender.
+
+Both directions invalidate the `['real-estate']` query, so the property's debt and net value
+refresh immediately. The card renders even with no linked loan once an attachable one exists,
+which is what makes the net value discoverable before the first association.
 
 ### Data sources
 
@@ -182,6 +198,11 @@ account card (see [accounts-overview.md](./accounts-overview.md#account-card-ana
   its own q75. Anything added to the correction has to stay inside that transform, or the
   bracketing silently breaks again. Note it is data-dependent: a modest correction still lands
   inside the raw band, so it only shows up on well-equipped properties.
+- **Attaching a loan from the property resends the whole `debt` row.** `PUT /accounts/{id}/debt`
+  upserts every column, so a request carrying only `linkedAccountId` clears the borrowed amount,
+  rate, dates, lender, insurance and fees. The card builds its payload from the loan's `debt`. A
+  loan without a `debt` row is not offered: the endpoint requires `borrowedAmount`, and inventing
+  one from the outstanding balance would corrupt the amortisation schedule.
 - **Adjustment coefficients are opinions, not a fitted model.** DVF records no floor, lift,
   garden or condition. They are bounded (multiplier clamped to [0.75, 1.25], area-equivalents
   capped) and every one is disclosed in the UI.

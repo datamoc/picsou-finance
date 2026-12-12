@@ -1407,6 +1407,9 @@
     },
     "bourso": {
       "title": "BoursoBank",
+      "passkeyConnect": "Mit Passkey oder Sicherheitsschlüssel anmelden",
+      "passkeyWaiting": "Warten auf den Sicherheitsschlüssel…",
+      "passkeyFailed": "Die Anmeldung mit Passkey ist fehlgeschlagen oder wurde nicht bestätigt. Prüfen Sie den Passkey Ihres BoursoBank-Kontos und versuchen Sie es erneut.",
       "customerId": "Kundennummer",
       "password": "Passwort",
       "appValidationPrompt": "Öffnen Sie die BoursoBank-App und bestätigen Sie die Anmeldung.",
@@ -1656,6 +1659,36 @@
         "formatChanged": "Bourse Direct hat sein Portfolioformat geändert. Deine vorhandenen Daten wurden nicht verändert.",
         "invalidData": "Bourse Direct hat widersprüchliche Portfoliodaten geliefert. Deine vorhandenen Daten wurden nicht verändert.",
         "serverError": "Bourse Direct konnte nicht erreicht werden. Bitte erneut versuchen."
+      }
+    },
+    "linxea": {
+      "title": "Linxea",
+      "login": "E-Mail / Benutzername",
+      "password": "Passwort",
+      "otpCode": "6-stelliger Code per E-Mail",
+      "otpPrompt": "Gib den 6-stelligen Code ein, den Linxea gerade an deine E-Mail-Adresse geschickt hat.",
+      "connect": "Anmelden",
+      "connecting": "Anmeldung läuft…",
+      "validate": "Code bestätigen",
+      "validating": "Wird bestätigt…",
+      "sync": "Synchronisieren",
+      "queued": "Synchronisierung in Warteschlange…",
+      "syncing": "Synchronisierung läuft…",
+      "syncSuccess": "Verträge synchronisiert.",
+      "clearSession": "Trennen",
+      "noSession": "Keine aktive Sitzung",
+      "sessionActive": "Sitzung aktiv",
+      "scope": "Synchronisiert deine Linxea-Verträge (PER, Lebensversicherung, PEA): Träger, Anteile, Einstandspreis und Bewertung.",
+      "errors": {
+        "tooManyAttempts": "Zu viele Versuche. Bitte warten.",
+        "invalidCredentials": "Ungültige Linxea-E-Mail oder ungültiges Passwort.",
+        "invalidCode": "Ungültiger oder abgelaufener Code. Anmeldung erneut starten.",
+        "authAttemptExpired": "Der Anmeldeversuch ist abgelaufen. Anmeldung erneut starten.",
+        "sessionExpired": "Die Linxea-Sitzung ist abgelaufen. Bitte erneut verbinden.",
+        "portfolioIncomplete": "Linxea hat einen unvollständigen Vertrag geliefert. Deine vorhandenen Daten wurden nicht verändert.",
+        "formatChanged": "Linxea hat sein Exportformat geändert. Deine vorhandenen Daten wurden nicht verändert.",
+        "invalidData": "Linxea hat widersprüchliche Vertragsdaten geliefert. Deine vorhandenen Daten wurden nicht verändert.",
+        "serverError": "Linxea konnte nicht erreicht werden. Bitte erneut versuchen."
       }
     },
     "amundi": {
@@ -3147,7 +3180,12 @@
       "gross": "Bruttowert",
       "debt": "Restschuld",
       "net": "Nettowert",
-      "equityShare": "{{pct}} des Objekts gehören Ihnen tatsächlich"
+      "equityShare": "{{pct}} des Objekts gehören Ihnen tatsächlich",
+      "attach": "Verknüpfen",
+      "detach": "Trennen",
+      "attachable": "Verknüpfbare Kredite",
+      "attachableHint": "Nur Kredite mit eingetragenem Darlehensbetrag können verknüpft werden.",
+      "error": "Der Kredit konnte nicht aktualisiert werden."
     },
     "summary": {
       "title": "Immobilienvermögen",
@@ -3835,6 +3873,10 @@
     "autologinFailed": {
       "title": "Anmeldung nicht möglich",
       "description": "Picsou konnte deine Sitzung nicht automatisch öffnen. Beende Picsou über sein Symbol im Infobereich und starte es erneut."
+    },
+    "hello": {
+      "button": "Mit Windows Hello fortfahren",
+      "error": "Die Entsperrung mit Windows Hello ist fehlgeschlagen. Versuche es erneut oder melde dich mit deinem Passwort an."
     },
     "update": {
       "bannerTitle": "Picsou {{version}} ist verfügbar",

@@ -485,7 +485,8 @@ export function useAccountHistory(id: number, from?: string) {
 export function useCreateAccount() {
   return useInvalidatingMutation({
     mutationFn: (data: AccountRequest) => accountsApi.create(data),
-    invalidates: [['accounts'], ['dashboard']],
+    // A new property must appear in the real-estate roll-up right away.
+    invalidates: [['accounts'], ['dashboard'], ['real-estate']],
   })
 }
 
@@ -496,6 +497,8 @@ export function useUpdateAccount() {
       ['accounts'],
       ['dashboard'],
       ['accounts', variables.id],
+      // The property summary carries the name and colour of every property and loan.
+      ['real-estate'],
       // Both payloads carry the account name, so a rename must refresh them too.
       ['peer-loan', variables.id],
       ['peer-loans', 'open'],
@@ -524,6 +527,8 @@ export function useDeleteAccount() {
     invalidates: [
       ['accounts'],
       ['dashboard'],
+      // Deleting a property or a loan changes both sides of the real-estate roll-up.
+      ['real-estate'],
       ['goals'],
       ['peer-loans', 'open'],
       ['peer-loans', 'overview'],
@@ -613,6 +618,8 @@ export function useUpdateDebtMetadata() {
       ['accounts', variables.id],
       ['loan-summary', variables.id],
       ['dashboard'],
+      // Linking or detaching the loan moves the property's outstanding debt and net value.
+      ['real-estate'],
     ],
   })
 }

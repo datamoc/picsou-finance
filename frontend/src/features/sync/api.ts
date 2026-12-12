@@ -48,6 +48,8 @@ import type {
   SyncProgress,
   BourseDirectSessionStatus,
   BourseDirectAuthInitResponse,
+  LinxeaSessionStatus,
+  LinxeaAuthInitResponse,
   DegiroSessionStatus,
   DegiroAuthInitResponse,
   AmundiSessionStatus,
@@ -212,6 +214,8 @@ export const cryptoWalletApi = {
 // --- BoursoBank ---
 
 export const boursoApi = {
+  getPasskeyAvailability: () => api.get<{ available: boolean }>('/bourso/auth/passkey').then(r => r.data),
+  connectWithPasskey: (customerId: string) => api.post<BoursoSessionStatus>('/bourso/auth/passkey', { customerId }, { timeout: 240_000 }).then(r => r.data),
   initiateAuth: (customerId: string, password: string) =>
     api
       .post<BoursoAuthInitResponse>('/bourso/auth/initiate', { customerId, password })
@@ -508,6 +512,10 @@ export type SidecarApi<TStatus, TInit> = ReturnType<typeof sidecarApi<TStatus, T
 // --- Bourse Direct ---
 
 export const bourseDirectApi = sidecarApi<BourseDirectSessionStatus, BourseDirectAuthInitResponse>('/bourse-direct')
+
+// --- Linxea (e-mail + password, then a six-digit code e-mailed on every new browser) ---
+
+export const linxeaApi = sidecarApi<LinxeaSessionStatus, LinxeaAuthInitResponse>('/linxea')
 
 // --- Amundi Épargne Salariale (`code` is omitted for an app push: the user approves on their phone) ---
 
