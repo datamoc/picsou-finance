@@ -1,4 +1,4 @@
--- Mirrors PostgreSQL V162: optional equity/bonds/cash percentage split on holding_classification
+-- Mirrors PostgreSQL V170: optional equity/bonds/cash percentage split on holding_classification
 -- for mixed/complex funds (e.g. 75% equity + 25% monetary cash).
 ALTER TABLE holding_classification
     ADD COLUMN equity_pct TEXT

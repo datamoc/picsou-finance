@@ -1,7 +1,7 @@
--- Linxea keeps its session in sidecar_session (V142/V159), like the banks before it. The
+-- Linxea keeps its session in sidecar_session (V142/V167), like the banks before it. The
 -- shared table's bank and per-bank error-code CHECKs gain LINXEA, so SQLite rebuilds the
 -- table (it cannot alter a CHECK); every existing row and the member index are preserved.
--- Keep the PostgreSQL V159 definition and this one identical in the codes they name.
+-- Keep the PostgreSQL V167 definition and this one identical in the codes they name.
 CREATE TABLE sidecar_session_new (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bank TEXT NOT NULL,

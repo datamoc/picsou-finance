@@ -22,17 +22,17 @@ const V4_ACCOUNT_TRACKED_ISIN: &str = include_str!("migrations/V4__account_track
 
 const V5_REQUISITION_ERROR_CODE: &str = include_str!("migrations/V5__requisition_error_code.sql");
 
-const V6_LINXEA_SIDECAR_SESSION: &str =
-    include_str!("migrations/V6__linxea_sidecar_session.sql");
+const V14_LINXEA_SIDECAR_SESSION: &str =
+    include_str!("migrations/V14__linxea_sidecar_session.sql");
 
-const V7_WEALTH_TIER_BONDS: &str =
-    include_str!("migrations/V7__wealth_tier_bonds.sql");
+const V15_WEALTH_TIER_BONDS: &str =
+    include_str!("migrations/V15__wealth_tier_bonds.sql");
 
-const V8_ROADMAP_FEATURES: &str =
-    include_str!("migrations/V8__roadmap_features.sql");
+const V16_ROADMAP_FEATURES: &str =
+    include_str!("migrations/V16__roadmap_features.sql");
 
-const V9_HOLDING_CLASSIFICATION_MIX: &str =
-    include_str!("migrations/V9__holding_classification_mix.sql");
+const V17_HOLDING_CLASSIFICATION_MIX: &str =
+    include_str!("migrations/V17__holding_classification_mix.sql");
 
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
@@ -135,31 +135,31 @@ pub fn migrations() -> Vec<SqliteMigration> {
             mode: MigrationMode::Transactional,
         },
         SqliteMigration {
-            version: "6",
+            version: "14",
             description: "linxea sidecar session",
-            sql: V6_LINXEA_SIDECAR_SESSION,
-            checksum: sha256_checksum(V6_LINXEA_SIDECAR_SESSION),
+            sql: V14_LINXEA_SIDECAR_SESSION,
+            checksum: sha256_checksum(V14_LINXEA_SIDECAR_SESSION),
             mode: MigrationMode::TableRebuild,
         },
         SqliteMigration {
-            version: "7",
+            version: "15",
             description: "wealth tier bonds",
-            sql: V7_WEALTH_TIER_BONDS,
-            checksum: sha256_checksum(V7_WEALTH_TIER_BONDS),
+            sql: V15_WEALTH_TIER_BONDS,
+            checksum: sha256_checksum(V15_WEALTH_TIER_BONDS),
             mode: MigrationMode::TableRebuild,
         },
         SqliteMigration {
-            version: "8",
+            version: "16",
             description: "roadmap features schema",
-            sql: V8_ROADMAP_FEATURES,
-            checksum: sha256_checksum(V8_ROADMAP_FEATURES),
+            sql: V16_ROADMAP_FEATURES,
+            checksum: sha256_checksum(V16_ROADMAP_FEATURES),
             mode: MigrationMode::Transactional,
         },
         SqliteMigration {
-            version: "9",
+            version: "17",
             description: "holding classification complex mix",
-            sql: V9_HOLDING_CLASSIFICATION_MIX,
-            checksum: sha256_checksum(V9_HOLDING_CLASSIFICATION_MIX),
+            sql: V17_HOLDING_CLASSIFICATION_MIX,
+            checksum: sha256_checksum(V17_HOLDING_CLASSIFICATION_MIX),
             mode: MigrationMode::Transactional,
         },
     ]
@@ -774,12 +774,12 @@ mod tests {
     }
 
     #[test]
-    fn v7_keeps_every_row_and_accepts_the_bonds_tier() {
+    fn v15_keeps_every_row_and_accepts_the_bonds_tier() {
         let db = SqliteDb::open_in_memory().expect("open in-memory SQLite");
         let all = migrations();
-        let before_v7 = all.iter().position(|m| m.version == "7").expect("V7");
+        let before_v15 = all.iter().position(|m| m.version == "15").expect("V15");
         db.with_conn(|conn| {
-            assert_eq!(migrate_with(conn, &all[..before_v7])?, before_v7);
+            assert_eq!(migrate_with(conn, &all[..before_v15])?, before_v15);
             conn.execute_batch(
                 "INSERT INTO family_member (id, display_name, is_managed) VALUES (1, 'Doe', 0);
                  INSERT INTO account (id, name, type, currency, current_balance, is_manual, member_id)
@@ -793,7 +793,7 @@ mod tests {
                      VALUES (1, '40.00', '40.00', '10.00', '10.00');",
             )?;
 
-            assert_eq!(migrate_with(conn, &all)?, all.len() - before_v7);
+            assert_eq!(migrate_with(conn, &all)?, all.len() - before_v15);
 
             let holding: (i64, String, Option<String>, Option<String>) = conn.query_row(
                 "SELECT id, ticker, provider_wealth_tier, isin FROM account_holding",

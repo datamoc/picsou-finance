@@ -6,7 +6,7 @@
 -- which give BONDS 20 % (taken from EQUITY): the DEFAULT below mirrors only the column's
 -- value for a row written without it, not that default.
 --
--- V160: follows V159 (linxea sidecar session).
+-- V168: follows V167 (linxea sidecar session).
 ALTER TABLE member_allocation_profile
     ADD COLUMN bonds_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
     DROP CONSTRAINT ck_member_allocation_profile_sum,

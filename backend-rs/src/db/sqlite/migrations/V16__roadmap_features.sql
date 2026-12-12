@@ -1,4 +1,4 @@
--- Roadmap features schema (SQLite V7, mirrors PostgreSQL V160__roadmap_features.sql).
+-- Roadmap features schema (SQLite V16, mirrors PostgreSQL V169__roadmap_features.sql).
 -- All numeric values are stored as exact TEXT decimals (zero REAL/FLOAT columns).
 
 CREATE TABLE health_dismissal (

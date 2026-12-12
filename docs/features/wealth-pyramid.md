@@ -263,8 +263,7 @@ GET /api/analysis/pyramid
 
 ## Gotchas / Pitfalls
 
-- **The `BONDS` migration is PostgreSQL V160 and SQLite V7, not V159 and V6.** Those belong to
-  another branch of this fork; numbers may have gaps. On SQLite it rebuilds `member_allocation_profile`,
+- **The `BONDS` migration is PostgreSQL V168 and SQLite V15.** It follows upstream migrations through V166/V13 and `V167__linxea_sidecar_session` / `V14__linxea_sidecar_session`. On SQLite it rebuilds `member_allocation_profile`,
   `holding_classification` and `account_holding` to change their CHECKs. A database migrated by it
   refuses an older binary (`validate_applied`), so going back means restoring a backup.
 - **Arrays indexed by tier are sized by `TIER_COUNT`** (`WealthTier::ALL.len()`), not by a literal:

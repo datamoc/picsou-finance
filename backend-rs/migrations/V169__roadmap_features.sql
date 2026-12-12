@@ -1,4 +1,4 @@
--- Roadmap features schema (PostgreSQL V160, mirrors SQLite V7).
+-- Roadmap features schema (PostgreSQL V169, mirrors SQLite V16).
 -- Adds: health_dismissal, contribution_limit (+ accounts), virtual_portfolio (+ accounts),
 -- custom_taxonomy (+ categories + assignments), transaction_split, spending_event (+ links),
 -- account.cost_basis_method, stock_split, and ai_chat_session / ai_chat_message.
@@ -74,7 +74,7 @@ CREATE TABLE holding_taxonomy_assignment (
     member_id      BIGINT        NOT NULL REFERENCES family_member(id) ON DELETE CASCADE,
     taxonomy_id    BIGINT        NOT NULL REFERENCES custom_taxonomy(id) ON DELETE CASCADE,
     category_id    BIGINT        NOT NULL REFERENCES custom_taxonomy_category(id) ON DELETE CASCADE,
-    ticker         VARCHAR(60)   NOT NULL,
+    ticker         VARCHAR(100)  NOT NULL,
     weight_percent NUMERIC(7, 4) NOT NULL DEFAULT 100 CHECK (weight_percent > 0 AND weight_percent <= 100),
     created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_holding_taxonomy_assignment UNIQUE (member_id, taxonomy_id, category_id, ticker)
@@ -118,7 +118,7 @@ ALTER TABLE account
 CREATE TABLE stock_split (
     id                BIGSERIAL PRIMARY KEY,
     member_id         BIGINT         NOT NULL REFERENCES family_member(id) ON DELETE CASCADE,
-    ticker            VARCHAR(60)    NOT NULL,
+    ticker            VARCHAR(100)   NOT NULL,
     split_date        DATE           NOT NULL,
     ratio_numerator   NUMERIC(19, 6) NOT NULL CHECK (ratio_numerator > 0),
     ratio_denominator NUMERIC(19, 6) NOT NULL DEFAULT 1 CHECK (ratio_denominator > 0),

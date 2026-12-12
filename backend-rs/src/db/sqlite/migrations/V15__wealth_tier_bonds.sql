@@ -1,7 +1,7 @@
--- Mirrors PostgreSQL V160: the BONDS wealth tier and its allocation target. SQLite cannot alter
+-- Mirrors PostgreSQL V168: the BONDS wealth tier and its allocation target. SQLite cannot alter
 -- a CHECK, so the three tables are rebuilt with their columns in the same order, bonds_pct
 -- last as PostgreSQL's ADD COLUMN puts it. bonds_pct is 0 on every saved profile, which keeps
--- its sum at 100. V7, not V6: another branch of this fork holds V6.
+-- its sum at 100. V15: follows V14 (linxea sidecar session).
 CREATE TABLE member_allocation_profile_new (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     member_id INTEGER NOT NULL,
