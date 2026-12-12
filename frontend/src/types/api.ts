@@ -8,7 +8,7 @@ export interface PreciousMetalProduct {
 export type AccountType =
   | 'LEP' | 'LIVRET_A' | 'LDDS' | 'LIVRET_JEUNE' | 'PEL' | 'CEL'
   | 'PEA' | 'COMPTE_TITRES' | 'CRYPTO' | 'CHECKING' | 'SAVINGS'
-  | 'REAL_ESTATE' | 'SCPI' | 'LOAN' | 'CREDIT_CARD' | 'PEER_LOAN' | 'EMPLOYEE_SAVINGS' | 'ASSURANCE_VIE' | 'PER'
+  | 'REAL_ESTATE' | 'SCPI' | 'LOAN' | 'CREDIT_CARD' | 'PEER_LOAN' | 'CROWDFUNDING' | 'EMPLOYEE_SAVINGS' | 'ASSURANCE_VIE' | 'PER'
   | 'PRECIOUS_METALS' | 'BROKERAGE' | 'OTHER'
 
 export type PropertyKind = 'HOUSE' | 'APARTMENT' | 'BUILDING' | 'LAND' | 'PARKING' | 'COMMERCIAL'
@@ -356,6 +356,18 @@ export interface DebtInfo {
 /** How a bank card is debited; set by the Caisse d'Epargne sync on cards only. */
 export type CardNature = 'IMMEDIATE_DEBIT' | 'DEFERRED_DEBIT' | 'CREDIT'
 
+export interface DeletedAccount {
+  id: number
+  name: string
+  type: AccountType
+  provider?: string | null
+  institutionName?: string | null
+  currency: string
+  currentBalance: number
+  isManual: boolean
+  deletedAt: string
+}
+
 export interface Account {
   id: number
   name: string
@@ -404,6 +416,8 @@ export interface Account {
   listPosition: number | null
   /** Collapsed in the account list only; still counted in every total, budget and chart. */
   listCollapsed: boolean
+  /** Pinned to the viewer's dashboard as a favourite. Display-only; absent when not pinned. */
+  dashboardPinned?: boolean
   /** Set only when the member owns less than all of it — the co-ownership badge signal. */
   sharePercent?: number | null
   /** Whether the viewer administers the account. Holding a share does not grant write access. */
@@ -414,6 +428,8 @@ export interface Account {
   contract?: LifeContract | null
   /** True for a synced BPCE insurer contract (Caisse d'Epargne or Banque Populaire PER / assurance-vie). */
   isInsurerContract?: boolean
+  /** True when the member can switch this synced Enable Banking cash-ledger account to manual (#560). */
+  canTakeOver?: boolean
 }
 
 /**
@@ -895,6 +911,8 @@ export interface DashboardLiability {
   paymentDueAmountEur?: number | null
   /** Credit cards only, `yyyy-MM-dd`. */
   paymentDueDate?: string | null
+  /** Credit cards only: a past due date reads as the last statement on deferred-debit cards. */
+  cardNature?: CardNature | null
 }
 
 export interface DashboardDistributionItem {
@@ -993,9 +1011,6 @@ export interface SecurityInsight {
  * there is no codegen between them, so adding an exchange means editing both sides in the same
  * change. The credential flags and region codes mirror the adapter's requirements.
  * `CryptoExchangeSyncService` returns 400 for missing or unexpected credentials.
- *
- * KRAKEN is listed but has no backend adapter yet: picking it returns 422 "This exchange isn't
- * supported yet."
  */
 export const SUPPORTED_EXCHANGES = [
   { type: 'BINANCE', requiresApiSecret: true, requiresApiPassphrase: false, regions: [] as readonly string[] },
@@ -1147,6 +1162,16 @@ export interface WiseConnectionStatus {
   maskedToken: string | null
 }
 
+export interface YomoniConnectionStatus {
+  connected: boolean
+  status: 'CONNECTED' | 'ERROR' | 'REAUTH_REQUIRED' | null
+  lastSyncedAt: string | null
+}
+
+export interface YomoniSyncResponse {
+  contracts: number
+}
+
 /**
  * Session status every browser-sidecar provider answers with: a failed sync
  * carries one of the provider's error codes, any other state carries none.
@@ -1219,7 +1244,17 @@ export interface RevolutWebviewCancelResponse {
   cancelled: boolean
 }
 
-export type BoursoSessionStatus = SidecarSessionStatusOf<BoursoErrorCode>
+/** An account the last BoursoBank sync listed but did not import or refresh (#632). */
+export interface BoursoSkippedAccount {
+  kind: 'PER_UNREADABLE' | 'THIRD_PARTY'
+  reason: string
+  /** The member's own account a skipped PER keeps stale; `null` when it is not in Picsou. */
+  accountName: string | null
+  lastSyncedAt: string | null
+}
+
+/** `skipped` comes with `GET /bourso/status` only. */
+export type BoursoSessionStatus = SidecarSessionStatusOf<BoursoErrorCode, { skipped?: BoursoSkippedAccount[] }>
 
 /**
  * No `INVALID_OTP`: BoursoBank's app validation is the only second factor the
@@ -1638,6 +1673,9 @@ export type CicErrorCode =
 /** `mfaType` is `APP_PUSH` for a mobile confirmation, `SMS` for a code to type. */
 export type CicAuthInitResponse = SidecarAuthInitResponse<'APP_PUSH' | 'SMS'>
 
+/** The site a login of the CIC connector is for: both banks run the same platform. */
+export type CicBank = 'CIC' | 'CREDIT_MUTUEL'
+
 /** `mfaType` is `APP_PUSH` when the user must approve in the Mon Épargne app, `SMS` otherwise. */
 export type AmundiAuthInitResponse = SidecarAuthInitResponse<'APP_PUSH' | 'SMS'>
 
@@ -1655,14 +1693,11 @@ export type AmexErrorCode =
   | 'INVALID_DATA'
   | 'INTERNAL_ERROR'
 
-export type AmexOtpMethod = 'sms' | 'email'
-
-/** `mfaType` is always `OTP` when a one-time code was sent (SMS or e-mail). */
-export type AmexAuthInitResponse = SidecarAuthInitResponse
-
 export interface AmexWebviewStartResponse {
   processId: string
   status: 'WAITING_LOGIN'
+  /** True when the login runs in a remote browser to show in the panel (Docker), absent on Desktop. */
+  remoteView?: boolean
 }
 
 export interface AmexWebviewStatusResponse {
@@ -1870,7 +1905,10 @@ export interface Transaction {
   accountName?: string | null
   /** Per-trade broker fees folded into the PMP cost basis (null when none recorded). */
   fees: number | null
-  /** True for CORUM Life contract operations: shown on the account, excluded from the budget. */
+  /**
+   * Shown on its account only, excluded from the budget: a CORUM Life contract operation, an
+   * investment wrapper's internal move, or an immediate-debit card's purchase (#667).
+   */
   budgetNeutral: boolean
   /** The peer loan this row belongs to, if any: hides the link actions, links to the loan. */
   peerLoanLink?: PeerLoanLink | null
@@ -2033,8 +2071,11 @@ export type AiCategorizationMode = 'SUGGEST' | 'AUTO_HIGH_CONFIDENCE' | 'AUTO_AL
 export interface BudgetSettings {
   cycleStartDay: number
   logoFetchEnabled: boolean
-  /** Master opt-in for the optional AI categorizer (OFF by default). */
-  aiCategorizationEnabled: boolean
+  /**
+   * An AI provider is configured, so "categorize with AI" is offered. There is no switch: the job
+   * runs only when the member asks for it.
+   */
+  aiAvailable: boolean
   /** How an AI suggestion is applied: suggest-only / auto on high confidence / auto-all. */
   aiMode: AiCategorizationMode
   /** Sensitivity gate (0–100) for AUTO_HIGH_CONFIDENCE. */
@@ -2046,7 +2087,6 @@ export interface BudgetSettings {
 export interface BudgetSettingsRequest {
   cycleStartDay: number
   logoFetchEnabled: boolean
-  aiCategorizationEnabled: boolean
   aiMode: AiCategorizationMode
   aiConfidenceThreshold: number
 }

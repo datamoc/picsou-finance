@@ -1,0 +1,1 @@
+- **BoursoBank:** sign in with an existing passkey or security key in Picsou Desktop on Windows or Linux.

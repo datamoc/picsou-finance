@@ -15,14 +15,20 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart'
 import { useProjection, useProjectionDateLabel } from '@/features/analysis/hooks'
+import { useGoals } from '@/features/goals/hooks'
+import { planStatus } from '@/pages/goals/plan-math'
 import { useMoney } from '@/hooks/use-money'
 import { MONEY_AXIS_WIDTH, signedAmountClass } from '@/lib/money'
 import { MoneyChartTooltip } from '@/components/shared/MoneyChartTooltip'
-import { cn, formatPercent } from '@/lib/utils'
+import { cn, formatDate, formatPercent, toLocalIsoDate } from '@/lib/utils'
 import type { ProjectionScenario } from '@/types/api'
 import { AXIS_PROPS, AXIS_PROPS_FLUSH } from '@/lib/chart-axis'
 import { parseCustomRate, projectCustomRate } from './custom-projection'
-import { buildRecurringGoalUrl, shouldSuggestDetectedInflow } from './projection-inflow'
+import {
+  buildGoalEditUrl,
+  buildRecurringGoalUrl,
+  shouldSuggestDetectedInflow,
+} from './projection-inflow'
 
 const HORIZONS = [10, 20, 30] as const
 
@@ -34,7 +40,7 @@ const SCENARIO_COLORS: Record<ProjectionScenario['key'], string> = {
 }
 
 const CUSTOM_KEY = 'CUSTOM'
-const CUSTOM_COLOR = 'var(--primary)'
+const CUSTOM_COLOR = 'var(--foreground)'
 const CONTRIBUTED_COLOR = 'var(--color-muted-foreground)'
 const CONTRIBUTED_KEY = 'contributed'
 
@@ -55,6 +61,9 @@ export function ProjectionSection() {
   const [customRateRaw, setCustomRateRaw] = useState('')
   const money = useMoney()
   const projection = useProjection(years)
+  const goals = useGoals()
+  // Lazy, like the goals page: the React Compiler forbids reading the clock while rendering.
+  const [today] = useState(() => toLocalIsoDate())
 
   const customRate = useMemo(() => parseCustomRate(customRateRaw), [customRateRaw])
 
@@ -188,10 +197,41 @@ export function ProjectionSection() {
       detectedAmount,
       detectedActiveMonths,
     )
-  const detectedCreateUrl = buildRecurringGoalUrl({
-    amount: detectedPrefillAmount,
-    accountId: projection.data?.detectedInflowAccountId ?? null,
-  })
+  // A plan that exists but pays nothing this month: name it, and point at it instead of
+  // inviting a second plan for the same money.
+  // Only when no plan is running: beside a running one, an old plan is a record, not the reason
+  // the projection is empty.
+  const plans = (goals.data ?? [])
+    .filter((g) => g.type === 'RECURRING_INVESTMENT')
+    .map((goal) => ({ goal, status: planStatus(goal, today) }))
+  const idlePlan = plans.some(({ status }) => status === 'active')
+    ? undefined
+    : plans.sort((a, b) => (a.status === b.status ? 0 : a.status === 'ended' ? -1 : 1))[0]
+  const idlePlanNote = idlePlan ? (
+    <>
+      {idlePlan.status === 'ended' && idlePlan.goal.endDate
+        ? t('analysis.projection.planEnded', {
+            name: idlePlan.goal.name,
+            date: formatDate(idlePlan.goal.endDate),
+          })
+        : t('analysis.projection.planUpcoming', {
+            name: idlePlan.goal.name,
+            date: formatDate(idlePlan.goal.startDate ?? ''),
+          })}{' '}
+      <Link
+        to={buildGoalEditUrl(idlePlan.goal.id)}
+        className="font-medium text-primary underline-offset-4 hover:underline"
+      >
+        {t('analysis.projection.editPlanLink')}
+      </Link>
+    </>
+  ) : null
+  const detectedCreateUrl = idlePlan
+    ? buildGoalEditUrl(idlePlan.goal.id)
+    : buildRecurringGoalUrl({
+        amount: detectedPrefillAmount,
+        accountId: projection.data?.detectedInflowAccountId ?? null,
+      })
 
   const detectedSuggestionBanner =
     showDetectedSuggestion && detectedAmount != null && detectedActiveMonths != null ? (
@@ -199,7 +239,7 @@ export function ProjectionSection() {
         <span>
           {t('analysis.projection.detectedPrefix')}{' '}
           <span className="font-medium tabular-nums text-foreground">
-            {money.amount(detectedAmount, 'EUR', { maximumFractionDigits: 0 })}
+            {money.amount(detectedAmount, undefined, { maximumFractionDigits: 0 })}
           </span>
           {t('analysis.projection.detectedSuffix')}
         </span>
@@ -208,7 +248,9 @@ export function ProjectionSection() {
           to={detectedCreateUrl}
           className="font-medium text-primary underline-offset-4 hover:underline"
         >
-          {t('analysis.projection.detectedAction')}
+          {idlePlan
+            ? t('analysis.projection.editPlanLink')
+            : t('analysis.projection.detectedAction')}
         </Link>
       </div>
     ) : null
@@ -228,7 +270,7 @@ export function ProjectionSection() {
                 className={cn(
                   'inline-flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium transition-colors',
                   view === key
-                    ? 'bg-background text-foreground shadow-xs'
+                    ? 'bg-background text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -246,7 +288,7 @@ export function ProjectionSection() {
                 className={cn(
                   'inline-flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium tabular-nums transition-colors',
                   horizon === years
-                    ? 'bg-background text-foreground shadow-xs'
+                    ? 'bg-background text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -260,13 +302,17 @@ export function ProjectionSection() {
         {!projection.data ? null : !hasSomethingToProject ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {t('analysis.projection.nothingToProject')}{' '}
-              <Link
-                to={buildRecurringGoalUrl()}
-                className="font-medium text-primary underline-offset-4 hover:underline"
-              >
-                {t('analysis.projection.createRecurringLink')}
-              </Link>
+              {idlePlanNote ?? (
+                <>
+                  {t('analysis.projection.nothingToProject')}{' '}
+                  <Link
+                    to={buildRecurringGoalUrl()}
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {t('analysis.projection.createRecurringLink')}
+                  </Link>
+                </>
+              )}
             </p>
             {detectedSuggestionBanner}
           </div>
@@ -284,20 +330,22 @@ export function ProjectionSection() {
                 <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
                   <CurrencyDisplay value={projection.data.monthlyInflowEur} />
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t('analysis.projection.monthlySource')}
-                  {projection.data.monthlyInflowEur <= 0 && (
-                    <>
-                      {' '}
-                      <Link
-                        to={buildRecurringGoalUrl()}
-                        className="font-medium text-primary underline-offset-4 hover:underline"
-                      >
-                        {t('analysis.projection.createRecurringLink')}
-                      </Link>
-                    </>
-                  )}
-                </p>
+                {/* Only the empty case needs words: it says where the figure comes from and how to set it. */}
+                {projection.data.monthlyInflowEur <= 0 && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {idlePlanNote ?? (
+                      <>
+                        {t('analysis.projection.monthlySource')}{' '}
+                        <Link
+                          to={buildRecurringGoalUrl()}
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          {t('analysis.projection.createRecurringLink')}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
               {referenceFinal && (
                 <div className="rounded-xl bg-muted/40 px-4 py-3">
@@ -330,7 +378,6 @@ export function ProjectionSection() {
                         id="projection-custom-rate"
                         value={customRateRaw}
                         onChange={(e) => setCustomRateRaw(e.target.value)}
-                        placeholder="12"
                         aria-label={t('analysis.projection.customRateLabel')}
                         className="h-8 bg-background pr-7 text-sm tabular-nums"
                       />
@@ -383,12 +430,14 @@ export function ProjectionSection() {
                 <ChartContainer config={config} className={cn('aspect-auto h-[320px] w-full')}>
                   <AreaChart data={rows} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
                     <defs>
-                      {Object.keys(config).map((key) => (
-                        <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={`var(--color-${key})`} stopOpacity={0.25} />
-                          <stop offset="100%" stopColor={`var(--color-${key})`} stopOpacity={0.02} />
-                        </linearGradient>
-                      ))}
+                      {Object.keys(config)
+                        .filter((key) => key !== CUSTOM_KEY)
+                        .map((key) => (
+                          <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={`var(--color-${key})`} stopOpacity={0.25} />
+                            <stop offset="100%" stopColor={`var(--color-${key})`} stopOpacity={0.02} />
+                          </linearGradient>
+                        ))}
                     </defs>
                     <CartesianGrid vertical={false} strokeDasharray="3 3" />
                     <XAxis
@@ -432,8 +481,9 @@ export function ProjectionSection() {
                           type="monotone"
                           dataKey={key}
                           stroke={`var(--color-${key})`}
-                          fill={`url(#fill-${key})`}
+                          fill={key === CUSTOM_KEY ? 'none' : `url(#fill-${key})`}
                           strokeWidth={2}
+                          strokeDasharray={key === CUSTOM_KEY ? '6 3' : undefined}
                           dot={false}
                         />
                       ))}
@@ -450,15 +500,23 @@ export function ProjectionSection() {
                           aria-pressed={shown}
                           onClick={() => toggle(entry.key)}
                           className={cn(
-                            'flex items-center gap-1.5 text-xs transition-opacity hover:opacity-100',
-                            shown ? 'text-muted-foreground' : 'text-muted-foreground/50 line-through',
+                            'flex items-center gap-1.5 text-xs transition-colors',
+                            shown ? 'text-foreground' : 'text-muted-foreground line-through',
                           )}
                         >
-                          <span
-                            className={cn('size-2 shrink-0 rounded-full', !shown && 'opacity-40')}
-                            style={{ backgroundColor: entry.color }}
-                            aria-hidden="true"
-                          />
+                          {entry.key === CUSTOM_KEY ? (
+                            <span
+                              className={cn('inline-block w-3.5 shrink-0 border-t-2 border-dashed', !shown && 'opacity-40')}
+                              style={{ borderTopColor: entry.color }}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className={cn('size-2 shrink-0 rounded-full', !shown && 'opacity-40')}
+                              style={{ backgroundColor: entry.color }}
+                              aria-hidden="true"
+                            />
+                          )}
                           {entry.label}
                         </button>
                       </li>

@@ -1,8 +1,8 @@
 import { EnvelopeSimple } from '@phosphor-icons/react'
-import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from "react-i18next"
 import { SidecarSessionPanel } from "@/components/sync/SidecarSessionPanel"
 import { natixisApi } from '@/features/sync/api'
-import { syncKeys } from '@/features/sync/keys'
+import { usePasskeyAvailability } from '@/features/sync/hooks'
 
 interface NatixisPanelProps {
   onConnected?: () => void
@@ -14,12 +14,8 @@ interface NatixisPanelProps {
  * code.
  */
 export function NatixisPanel({ onConnected }: NatixisPanelProps = {}) {
-  const { data: passkey } = useQuery({
-    queryKey: syncKeys.natixisPasskey(),
-    queryFn: natixisApi.getPasskeyAvailability,
-    staleTime: Infinity,
-  })
-
+  const { data: passkey } = usePasskeyAvailability('natixis')
+  const { t } = useTranslation()
   return (
     <SidecarSessionPanel
       provider="natixis"
@@ -28,6 +24,14 @@ export function NatixisPanel({ onConnected }: NatixisPanelProps = {}) {
       loginIcon={EnvelopeSimple}
       otpRetryable
       passkey={passkey?.available ? { connect: natixisApi.connectWithPasskey } : undefined}
+      extraInput={{
+        id: "companyNumber",
+        label: t("sync.natixis.companyNumber"),
+        hint: t("sync.natixis.companyNumberHint"),
+        inputMode: "numeric",
+        maxLength: 15,
+        digitsOnly: true,
+      }}
       onConnected={onConnected}
     />
   )

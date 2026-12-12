@@ -1,6 +1,7 @@
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import type {
   CicSessionStatus,
+  DeletedAccount,
   PeerLoanDetail,
   PeerLoanFromTransactionRequest,
   PeerLoanLink,
@@ -29,7 +30,7 @@ import {
 import { mockDashboard } from './data/dashboard'
 import { mockGoalMonths, mockGoals } from './data/goals'
 import { accountBalanceHistory, netWorthHistory } from './data/history'
-import { daysBeforeToday, daysFromToday, hoursAgo, monthStartFromToday } from './data/dates'
+import { daysBeforeToday, daysFromToday, hoursAgo, isoDate, monthStartFromToday } from './data/dates'
 import { holdingsValue, holdingsValueHoursAgo, mockHoldings, quoteDaysAgo, quoteHoursAgo } from './data/holdings'
 import { ageFromBirthDate, mockMemberProfile, netIncome } from './data/profile'
 import { mockTransactions } from './data/transactions'
@@ -265,7 +266,50 @@ handlers.set(key('PUT', '/accounts/:id/holdings/:ticker/classification'), (confi
 })
 
 // Accounts
+let _demoDeletedAccounts: DeletedAccount[] = [
+  {
+    id: 901,
+    name: 'Épargne vacances',
+    type: 'SAVINGS',
+    provider: 'Wise',
+    institutionName: null,
+    currency: 'EUR',
+    currentBalance: 1450,
+    isManual: false,
+    deletedAt: '2026-10-12T10:30:00Z',
+  },
+]
+
 handlers.set(key('GET', '/accounts'), () => _demoAccounts)
+handlers.set(key('GET', '/accounts/deleted'), () => _demoDeletedAccounts)
+handlers.set(key('POST', '/accounts/:id/restore'), (_config, { id }) => {
+  const accountId = Number(id)
+  const deleted = _demoDeletedAccounts.find(a => a.id === accountId)
+  if (!deleted) return {}
+  _demoDeletedAccounts = _demoDeletedAccounts.filter(a => a.id !== accountId)
+  const restored = {
+    id: deleted.id,
+    name: deleted.name,
+    type: deleted.type,
+    provider: deleted.provider ?? null,
+    currency: deleted.currency,
+    currentBalance: deleted.currentBalance,
+    currentBalanceEur: deleted.currentBalance,
+    lastSyncedAt: null,
+    isManual: deleted.isManual,
+    color: '#6366f1',
+    ticker: null,
+    logoUrl: null,
+    logoKey: null,
+    createdAt: deleted.deletedAt,
+    hidden: false,
+    listPosition: null,
+    listCollapsed: false,
+    isOwner: true,
+  }
+  _demoAccounts = [..._demoAccounts, restored]
+  return restored
+})
 // Individual account lookups read the mutable copy (not the static fixtures),
 // so renames, display prefs and SCPI edits are reflected immediately after refetch.
 for (const account of mockAccounts) {
@@ -284,6 +328,14 @@ handlers.set(key('PUT', '/accounts/:id/display'), (config, { id }) => {
   const accountId = Number(id)
   _demoAccounts = _demoAccounts.map(a => a.id === accountId
     ? { ...a, listCollapsed: body.collapsed ?? a.listCollapsed }
+    : a)
+  return _demoAccounts.find(a => a.id === accountId)
+})
+handlers.set(key('PUT', '/accounts/:id/pinned'), (config, { id }) => {
+  const body = typeof config.data === 'string' ? JSON.parse(config.data) : {}
+  const accountId = Number(id)
+  _demoAccounts = _demoAccounts.map(a => a.id === accountId
+    ? { ...a, dashboardPinned: body.pinned === true }
     : a)
   return _demoAccounts.find(a => a.id === accountId)
 })
@@ -363,12 +415,25 @@ handlers.set(key('PUT', '/accounts/1'), (config) => {
 handlers.set(key('DELETE', '/accounts/1'), () => ({}))
 
 // Account details: holdings for PEA (id=2), Compte Titres (id=3), Crypto (id=6)
+handlers.set(key('GET', '/accounts/holdings'), (config) => {
+  const raw = config.params?.accountIds
+  if (!raw) return {}
+  const parts = Array.isArray(raw) ? raw.map(String) : String(raw).split(',')
+  const result: Record<string, typeof mockHoldings[number]> = {}
+  for (const part of parts) {
+    const id = Number(part.trim())
+    if (Number.isInteger(id)) {
+      result[String(id)] = mockHoldings[id] ?? []
+    }
+  }
+  return result
+})
 handlers.set(key('GET', '/accounts/:id/holdings'), (_config, { id }) => mockHoldings[Number(id)] ?? [])
 
 // Per-product breakdown. Only the crypto account (id=6) has one, exactly like a real crypto
 // exchange account; every other account falls back to the flat holdings table.
 const demoExchangePositions = (() => {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = isoDate(new Date())
   return [
     { product: 'SPOT', ticker: 'BTC', quantity: 0.01204, principal: null, interest: null, averageBuyIn: 68000, currentPriceEur: 92100, currentValueEur: 1108.88, costBasisEur: 818.72, pnlEur: 290.16, pnlPercent: 35.4, priceAsOf: today, priceStale: false },
     { product: 'SPOT', ticker: 'ETH', quantity: 0.031906, principal: null, interest: null, averageBuyIn: 3200, currentPriceEur: 4116, currentValueEur: 131.32, costBasisEur: 102.1, pnlEur: 29.22, pnlPercent: 28.6, priceAsOf: today, priceStale: false },
@@ -631,7 +696,7 @@ handlers.set(key('POST', '/accounts/:id/peer-loan/close'), (config, { id }) => {
   const accountId = Number(id)
   const current = demoPeerLoanDetail(accountId)
   const date = (config.params as Record<string, string> | undefined)?.date
-    ?? new Date().toISOString().slice(0, 10)
+    ?? isoDate(new Date())
   const detail: PeerLoanDetail = {
     ...current,
     closedAt: date,
@@ -656,7 +721,7 @@ handlers.set(key('POST', '/peer-loans/from-transaction'), (config) => {
     accountName: name,
     configured: true,
     principal: Math.abs(transaction?.amount ?? 0),
-    lentAt: transaction?.date ?? new Date().toISOString().slice(0, 10),
+    lentAt: transaction?.date ?? isoDate(new Date()),
     annualRate: 0,
     ratePeriod: 'ANNUAL',
     principalRemaining: Math.abs(transaction?.amount ?? 0),
@@ -688,7 +753,7 @@ handlers.set(key('POST', '/accounts/:id/peer-loan/repayments/from-transaction'),
   const amount = Math.abs(transaction?.amount ?? 0)
   const repayment: PeerLoanRepayment = {
     id: Date.now(),
-    paidOn: transaction?.date ?? new Date().toISOString().slice(0, 10),
+    paidOn: transaction?.date ?? isoDate(new Date()),
     amount,
     kind,
     note: transaction?.description ?? null,
@@ -1011,7 +1076,7 @@ function demoInsight(ticker: string) {
         countries: toSlices(comp.countries),
         sectors: toSlices(comp.sectors),
         source: 'Boursorama',
-        asOf: new Date().toISOString().split('T')[0],
+        asOf: isoDate(new Date()),
       },
     }
   }
@@ -1418,6 +1483,31 @@ handlers.set(key('DELETE', '/wise/connection'), () => {
   return null
 })
 
+// Yomoni assurance-vie — same demo convention: connect flips to connected and stamps
+// lastSyncedAt, sync updates lastSyncedAt, disconnect resets.
+const demoYomoni = {
+  connected: false,
+  status: null as string | null,
+  lastSyncedAt: null as string | null,
+}
+handlers.set(key('GET', '/yomoni/status'), () => ({ ...demoYomoni }))
+handlers.set(key('POST', '/yomoni/connect'), () => {
+  demoYomoni.connected = true
+  demoYomoni.status = 'CONNECTED'
+  demoYomoni.lastSyncedAt = new Date().toISOString()
+  return { contracts: 0 }
+})
+handlers.set(key('POST', '/yomoni/sync'), () => {
+  demoYomoni.lastSyncedAt = new Date().toISOString()
+  return { contracts: 0 }
+})
+handlers.set(key('DELETE', '/yomoni/connection'), () => {
+  demoYomoni.connected = false
+  demoYomoni.status = null
+  demoYomoni.lastSyncedAt = null
+  return null
+})
+
 // Amundi Épargne Salariale — same demo convention: reads report a disconnected
 // session, mutations fake-succeed with the real response shapes.
 const demoAmundiStatus = {
@@ -1499,6 +1589,7 @@ const demoBoursoStatus = {
   lastSyncError: null,
 }
 handlers.set(key('GET', '/bourso/status'), () => demoBoursoStatus)
+handlers.set(key('GET', '/bourso/auth/passkey'), () => ({ available: false }))
 handlers.set(key('POST', '/bourso/auth/initiate'), () => ({
   processId: null, mfaRequired: false, mfaType: null,
 }))
@@ -1844,7 +1935,9 @@ handlers.set(key('GET', '/admin/settings'), () => ({
   integrations: {},
   ai: { provider: 'none', model: '', baseUrl: '', apiKeyPresent: false, maxConcurrency: 4 },
   telemetry: { available: false, consent: 'UNSET' },
+  syncSchedule: { times: ['08:00'], timezone: 'Europe/Paris' },
 }))
+handlers.set(key('PUT', '/admin/settings/sync-schedule'), () => ({}))
 handlers.set(key('PUT', '/admin/settings/telemetry'), () => ({}))
 // Demo never reports anything, whatever the toggle says.
 handlers.set(key('GET', '/telemetry/config'), () => ({
@@ -2208,18 +2301,20 @@ for (const b of mockBudgets) {
   handlers.set(key('DELETE', `/budgets/${b.id}`), () => ({}))
 }
 
-// Settings (payday cycle)
-handlers.set(key('GET', '/budget/settings'), () => mockBudgetSettings)
+// Settings (payday cycle, logos, AI mode). Held in a mutable copy so the invalidation refetch
+// triggered by useUpdateBudgetSettings does not silently revert the toggle in demo mode.
+let demoBudgetSettings = { ...mockBudgetSettings }
+handlers.set(key('GET', '/budget/settings'), () => demoBudgetSettings)
 handlers.set(key('PUT', '/budget/settings'), (config) => {
   const body = JSON.parse(config.data || '{}')
-  return {
-    ...mockBudgetSettings,
-    cycleStartDay: body.cycleStartDay ?? mockBudgetSettings.cycleStartDay,
-    logoFetchEnabled: body.logoFetchEnabled ?? mockBudgetSettings.logoFetchEnabled,
-    aiCategorizationEnabled: body.aiCategorizationEnabled ?? mockBudgetSettings.aiCategorizationEnabled,
-    aiMode: body.aiMode ?? mockBudgetSettings.aiMode,
-    aiConfidenceThreshold: body.aiConfidenceThreshold ?? mockBudgetSettings.aiConfidenceThreshold,
+  demoBudgetSettings = {
+    ...demoBudgetSettings,
+    cycleStartDay: body.cycleStartDay ?? demoBudgetSettings.cycleStartDay,
+    logoFetchEnabled: body.logoFetchEnabled ?? demoBudgetSettings.logoFetchEnabled,
+    aiMode: body.aiMode ?? demoBudgetSettings.aiMode,
+    aiConfidenceThreshold: body.aiConfidenceThreshold ?? demoBudgetSettings.aiConfidenceThreshold,
   }
+  return demoBudgetSettings
 })
 
 // Cashflow & allocation (period comes from the query string)

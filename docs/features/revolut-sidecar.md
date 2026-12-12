@@ -201,9 +201,10 @@ and while polling for approval; shared app initialization does not replace it.
   and `captcha.py`, and uses `/opt/sidecar-base/entrypoint.sh` with port 8002, display `:99`
   and a `1280x1024x24` Xvfb screen; no local entrypoint is needed.
 - `services/base/pin_camoufox.py` — installs Firefox 152.0.4-beta.30 for the target
-  CPU (`lin.x86_64` or `lin.arm64`), GeoIP and addons once in the base. The GeoIP
-  download uses a direct release asset URL to avoid GitHub API rate limits.
-  `services/base/test_pin_camoufox.py` covers both CPUs and direct downloads.
+  CPU (`lin.x86_64` or `lin.arm64`) and pinned addons once in the base (no
+  IP-geolocation database; Revolut sets fixed `fr-FR` / `Europe/Paris` locale and
+  timezone explicitly, like AMEX). `services/base/test_pin_camoufox.py` covers both
+  CPUs and pinned downloads.
 - `backend-rs/src/connectors/revolut/adapter.rs` — `SidecarWebClientFactory` client → sidecar `/sync` (480 s
   timeout) + a best-effort `/progress` poll side-channel relayed into `SyncProgressService`; maps
   `401`/`408`/`409`/`503`. A 401 carrying the `Picsou-Sidecar-Key` challenge is a key mismatch
@@ -219,7 +220,9 @@ and while polling for approval; shared app initialization does not replace it.
   history account-id set (the latter fixes a double-count once real pocket balances flow).
 - `FamilyViewService.java` (shared net worth) and `backend-rs/src/mcp/tools/insights.rs` (default
   account ids) — leave out a pocket whose parent wallet is in the same list; a pocket without it still counts.
-- `RevolutSession.java`; `backend-rs/migrations/V48__revolut_session.sql`, `V49__…credentials.sql`.
+- `RevolutSession.java`; `backend-rs/migrations/V48__revolut_session.sql`, `V49__…credentials.sql`,
+  `V161__revolut_session_member_cascade.sql` (and SQLite `V8__revolut_session_member_cascade.sql`,
+  cascading `revolut_session` deletion when its owning `family_member` is removed).
 - `frontend/src/pages/sync/RevolutTab.tsx` — auto-sync tab (live phase → auto-confirm all, no selection).
 - `frontend/src/components/sync/RevolutSelectionCard.tsx` — Add-account selection (only not-imported;
   child-check implies parent-check). `features/sync/revolut-phase.ts` — shared phase and error labels.
@@ -436,8 +439,8 @@ Unattended: `SchedulerService.dailyBankSync → resyncIfSessionActive` → synch
 - `services/base/test_entrypoint.py` covers the shared Xvfb startup, the per-service
   settings declared in each Dockerfile (checked against fixed values), stale display cleanup
   and explicit failures. `services/base/smoke_camoufox.py` checks the installed ELF
-  architecture and launches headless/headful Firefox against offline HTML, resolving a fixed
-  IP through the installed GeoIP database. CI runs both derived non-root images with networking disabled on native
+  architecture and launches headless/headful Firefox against offline HTML without an
+  IP-geolocation database. CI runs both derived non-root images with networking disabled on native
   ARM64 and on AMD64. These checks do not verify bank login compatibility.
 
 - `services/revolut-auth/test_login_screen.py` — fake-page tests of `sync()`: known device /

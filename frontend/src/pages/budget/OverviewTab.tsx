@@ -190,8 +190,8 @@ export function OverviewTab() {
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {t('budget.overview.incomeVsExpense', {
-              income: money.amount(cashflow ? Math.round(cashflow.income) : 0, 'EUR', { maximumFractionDigits: 0 }),
-              expense: money.amount(cashflow ? Math.round(cashflow.expense) : 0, 'EUR', { maximumFractionDigits: 0 }),
+              income: money.amount(cashflow ? Math.round(cashflow.income) : 0, undefined, { maximumFractionDigits: 0 }),
+              expense: money.amount(cashflow ? Math.round(cashflow.expense) : 0, undefined, { maximumFractionDigits: 0 }),
             })}
           </p>
         </RecapCard>
@@ -200,7 +200,7 @@ export function OverviewTab() {
         <RecapCard label={t('budget.overview.envelopes')} index={1}
           onClick={() => navigate('envelopes')}>
           <p className="text-2xl font-bold">
-            <CurrencyDisplay value={totalSpent} /> <span className="text-sm text-muted-foreground">/ <CurrencyDisplay value={totalLimit} /></span>
+            <CurrencyDisplay value={totalSpent} /> <span className="text-sm text-muted-foreground">/ <CurrencyDisplay value={totalLimit} className="text-foreground" /></span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {overCount > 0
@@ -229,7 +229,7 @@ export function OverviewTab() {
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {t('budget.overview.contributedThisCycle', {
-              amount: money.amount(allocation ? Math.round(allocation.totalContributions) : 0, 'EUR', { maximumFractionDigits: 0 }),
+              amount: money.amount(allocation ? Math.round(allocation.totalContributions) : 0, undefined, { maximumFractionDigits: 0 }),
             })}
           </p>
         </RecapCard>

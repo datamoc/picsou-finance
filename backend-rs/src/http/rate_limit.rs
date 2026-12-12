@@ -87,16 +87,22 @@ pub mod policies {
         SOFIDY_AUTH = "sofidyAuthBuckets": [5 / 15];
         GEOCODE = "geocodeBuckets": [60 / 1];
         FORTUNEO_AUTH = "fortuneoAuthBuckets": [5 / 15];
-        AMEX_AUTH = "amexAuthBuckets": [5 / 15];
         AMEX_WEBVIEW = "amexWebviewBuckets": [10 / 15];
+        // The view socket reconnects by itself (5 s, doubling): a login needs a handful, a flood is refused.
+        AMEX_WEBVIEW_VIEW = "amexWebviewViewBuckets": [30 / 15];
         IBKR_SYNC = "ibkrSyncBuckets": [6 / 1];
         SIMPLEFIN_REQUEST = "simplefinRequestBuckets": [6 / 1];
+        YOMONI_REQUEST = "yomoniRequestBuckets": [6 / 1];
         WISE_REQUEST = "wiseRequestBuckets": [6 / 1];
         SETUP = "setupBuckets": [10 / 1];
         DESKTOP_AUTOLOGIN = "desktopAutologinBuckets": [20 / 1];
         DESKTOP_LOCK = "desktopLockBuckets": [5 / 15];
         MFA_VERIFY = "mfaVerifyBuckets": [5 / 15];
+        MFA_VERIFY_IP = "mfaVerifyIpBuckets": [20 / 15];
         MFA_ENROLL = "mfaEnrollBuckets": [10 / 60];
+        MFA_ENROLL_VERIFY = "mfaEnrollVerifyBuckets": [5 / 15];
+        MFA_MANAGE = "mfaManageBuckets": [5 / 15];
+        CHANGE_PASSWORD = "changePasswordBuckets": [5 / 15];
         EXPORT = "exportBuckets": [5 / 60];
         ACCOUNT_EXPORT = "accountExportBuckets": [20 / 60];
         LOGO = "logoBuckets": [60 / 1];
@@ -259,12 +265,16 @@ impl RateLimiter {
 mod tests {
     use std::sync::Arc;
 
+    use chrono::TimeZone;
+
     use super::*;
     use crate::clock::FixedClock;
 
     #[test]
     fn refills_the_whole_budget_each_period() {
-        let fixed = Arc::new(FixedClock::new(Utc::now()));
+        let fixed = Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 1, 15, 10, 0, 0).unwrap(),
+        ));
         let limiter = RateLimiter::new(AppClock::new(fixed.clone(), chrono_tz::UTC));
         for _ in 0..5 {
             assert!(limiter.try_consume(&policies::LOGIN, "1.2.3.4"));

@@ -12,7 +12,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 const navigate = vi.fn()
-vi.mock('react-router', () => ({ useNavigate: () => navigate }))
+vi.mock('react-router', () => ({ useNavigate: () => navigate, useLocation: () => ({ pathname: '/accounts/1', search: '', hash: '', state: null, key: 'k' }) }))
 
 const { accounts, mutate } = vi.hoisted(() => ({
   accounts: vi.fn(),

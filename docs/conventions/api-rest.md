@@ -11,14 +11,14 @@ Each module registers its routes in the route registry (`backend-rs/src/routes.r
 
 ### Auth
 
-JWT authentication via **HttpOnly cookies with `SameSite=Lax`** — no Authorization header.
+The SPA authenticates with JWTs in **HttpOnly cookies with `SameSite=Lax`**. Access keys, MCP and OAuth2 clients send `Authorization: Bearer` (`backend-rs/src/auth/layer.rs`).
 
 | Cookie              | TTL                       | Purpose                                                                       |
 | ------------------- | ------------------------- | ----------------------------------------------------------------------------- |
 | `access_token`      | 15 minutes                | Authenticates requests; carries `uid`, `role`, `tv` (token-version) claims    |
 | `refresh_token`     | 7 days                    | Rotated on every use via `POST /api/auth/refresh`                             |
 | `mfa_challenge`     | 5 minutes                 | Issued after correct password when 2FA is required; consumed by `/api/mfa/verify` |
-| `persistent_token`  | 30 days (configurable)    | Opaque rotating "Remember Me" token; silent re-login by the auth layer |
+| `persistent_token`  | 90 days (configurable)    | Opaque rotating "Remember Me" token; silent re-login by the auth layer |
 | `reauth_proof`      | 5 minutes                 | Proof of a fresh re-authentication (`type=reauth`, `uid`, `tv`), set by `POST /api/auth/reauth` or an SSO `reauth` round trip; required by credential changes, accepted by the data export |
 
 - The auth layer (`backend-rs/src/auth/`) reads `access_token` and gives handlers the `Auth` extractor. It also verifies the `tv` claim against the user's token version, so a password change immediately invalidates outstanding tokens.
@@ -33,17 +33,9 @@ JWT authentication via **HttpOnly cookies with `SameSite=Lax`** — no Authoriza
 
 Rate limits are policies of `backend-rs/src/http/rate_limit.rs`, consumed by handlers through `state.limits`.
 
-| Endpoint group                                | Limit                                       |
-| --------------------------------------------- | ------------------------------------------- |
-| `POST /api/auth/login`                        | 5 requests / IP / 15 min                    |
-| `POST /api/mfa/verify`, `/api/mfa/challenge`  | Throttled (anti-bruteforce on 6-digit code) |
-| `POST /api/sync/initiate`                     | Throttled                                   |
-| `POST /api/tr/auth/initiate`                  | Throttled                                   |
-| `POST /api/bourse-direct/auth/initiate`, `/complete` | Throttled                            |
-| `POST /api/degiro/auth/initiate`, `/complete` | Throttled (anti-bruteforce on 6-digit code) |
-| `GET /api/me/export`                          | Throttled (GDPR export)                     |
+Policies are the constants of the `policies` module in that file. Each names its bucket and its budget: one or more limits, each with its own capacity in tokens, all refilled at once every period. A request must pass every limit of its policy. For example `policies::LOGIN` has one limit: 5 tokens per IP, all 5 refilled every 15 minutes, so 5 attempts just before a refill and 5 just after can pass within seconds. It is not a rolling window. `policies::MCP_MEMBER_SYNC` has two: 1 sync per 15 minutes and 4 per day, per member. Once the 4 daily tokens are spent, a sync fails even if the 15-minute token is back.
 
-When a limit is exceeded, the handler answers 429 directly.
+When a limit is exceeded, a REST handler answers 429 directly. An MCP tool does not: `MCP_MEMBER_SYNC` refusals come back as a normal tool result carrying the cooldown message (HTTP 200, `isError: false`), so an MCP client reads the text, not the status code.
 
 ### Success responses
 

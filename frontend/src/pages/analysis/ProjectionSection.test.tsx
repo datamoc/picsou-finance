@@ -20,6 +20,11 @@ vi.mock('@/features/analysis/hooks', () => ({
   useProjectionDateLabel: () => (date: string) => date,
 }))
 
+const goalsData = vi.fn<() => unknown[]>(() => [])
+vi.mock('@/features/goals/hooks', () => ({
+  useGoals: () => ({ data: goalsData() }),
+}))
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
@@ -61,6 +66,7 @@ function projection(overrides: Partial<Projection> = {}): Projection {
 describe('ProjectionSection', () => {
   beforeEach(() => {
     useProjection.mockReturnValue({ data: projection() })
+    goalsData.mockReturnValue([])
   })
 
   it('labels every scenario with the rate the backend sent', () => {
@@ -129,6 +135,8 @@ describe('ProjectionSection', () => {
 
     fireEvent.click(optimistic)
     expect(optimistic).toHaveAttribute('aria-pressed', 'false')
+    expect(optimistic.className).toContain('line-through')
+    expect(optimistic.className).not.toMatch(/text-muted-foreground\/\d+/)
     // Toggling one leaves the others alone -- the legend is a set of independent switches.
     expect(
       screen.getByRole('button', { name: 'analysis.projection.scenarios.REFERENCE:6.4%' }),
@@ -231,16 +239,20 @@ describe('ProjectionSection', () => {
 
     fireEvent.change(input, { target: { value: '12' } })
 
-    expect(
-      screen.getByRole('button', { name: 'analysis.projection.scenarios.CUSTOM:12%' }),
-    ).toBeInTheDocument()
+    const customLegendButton = screen.getByRole('button', {
+      name: 'analysis.projection.scenarios.CUSTOM:12%',
+    })
+    expect(customLegendButton).toBeInTheDocument()
+    const customSwatch = customLegendButton.querySelector('span')
+    expect(customSwatch).toHaveClass('border-dashed')
+    expect(customSwatch).toHaveAttribute('style', expect.stringContaining('var(--foreground)'))
     expect(screen.getByText('analysis.projection.customRateResult:20,12%')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'analysis.projection.customRateClear' }))
     expect(screen.queryByRole('button', { name: /analysis\.projection\.scenarios\.CUSTOM/ })).not.toBeInTheDocument()
   })
 
-  it('explains the source of monthly inflows when recurring goals exist and hides redundant suggestions', () => {
+  it('shows no source note once recurring goals feed the monthly inflows and hides redundant suggestions', () => {
     useProjection.mockReturnValue({
       data: projection({
         monthlyInflowEur: 300,
@@ -251,9 +263,7 @@ describe('ProjectionSection', () => {
     })
     renderProjection()
 
-    const sourceNote = screen.getByText('analysis.projection.monthlySource')
-    expect(sourceNote).toBeInTheDocument()
-    expect(sourceNote).toHaveClass('text-sm')
+    expect(screen.queryByText('analysis.projection.monthlySource')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'analysis.projection.createRecurringLink' }),
     ).not.toBeInTheDocument()
@@ -297,7 +307,7 @@ describe('ProjectionSection', () => {
     })
     renderProjection()
 
-    expect(screen.getByText('analysis.projection.monthlySource')).toBeInTheDocument()
+    expect(screen.queryByText('analysis.projection.monthlySource')).not.toBeInTheDocument()
     const suggestionLink = screen.getByRole('link', { name: 'analysis.projection.detectedAction' })
     expect(suggestionLink).toHaveAttribute('href', '/goals?create=recurring&amount=300&accountId=5')
     expect(screen.getByText(/analysis\.projection\.detectedSuffix/)).toBeInTheDocument()
@@ -318,5 +328,29 @@ describe('ProjectionSection', () => {
     expect(screen.getByText(/200/)).toBeInTheDocument()
     const suggestionLink = screen.getByRole('link', { name: 'analysis.projection.detectedAction' })
     expect(suggestionLink).toHaveAttribute('href', '/goals?create=recurring&amount=400&accountId=2')
+  })
+
+  // A plan whose end date has passed pays nothing, so the projection shows 0 € a month. Before,
+  // it then offered to create a plan, and the member made a second one for the same money.
+  it('points at an ended plan instead of offering to create another one', () => {
+    useProjection.mockReturnValue({ data: projection({ monthlyInflowEur: 0 }) })
+    goalsData.mockReturnValue([
+      {
+        id: 7,
+        name: 'PEA',
+        type: 'RECURRING_INVESTMENT',
+        startDate: '2019-11-29',
+        endDate: '2019-11-30',
+      },
+    ])
+
+    renderProjection()
+
+    expect(screen.getByText(/analysis\.projection\.planEnded:PEA/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'analysis.projection.editPlanLink' })).toHaveAttribute(
+      'href',
+      '/goals?edit=7',
+    )
+    expect(screen.queryByText('analysis.projection.createRecurringLink')).not.toBeInTheDocument()
   })
 })

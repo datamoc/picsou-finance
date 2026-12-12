@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react'
+import { Suspense, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useDashboard, useNetWorthIntraday, usePnl } from '@/features/dashboard/hooks'
 import { useHistory } from '@/features/history/hooks'
 import { useBankSyncStatus } from '@/features/sync/hooks'
@@ -13,9 +13,8 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import { HoldingsCard } from '@/components/shared/HoldingsCard'
 import { LiabilitiesCard } from '@/components/shared/LiabilitiesCard'
 import { RealEstateSummaryCard } from '@/components/property/RealEstateSummaryCard'
-import { AddAccountModal } from '@/components/shared/AddAccountModal'
-import { SyncAllModal } from '@/components/sync/SyncAllModal'
 import { type TimeRange } from '@/components/shared/TimeRangeSelector'
+import { lazyWithRetry } from '@/lib/chunk-reload'
 import {
   Card,
   CardContent,
@@ -39,9 +38,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { TrendUp, TrendDown, Plus, ArrowsClockwise, CaretDown, Warning } from '@phosphor-icons/react'
-import { GoalDetailModal } from '@/pages/goals/GoalDetailModal'
+import { FavouriteAccounts } from './FavouriteAccounts'
+import { buildBackState } from '@/lib/back-navigation'
 import { NEGATIVE_AMOUNT_CLASS, signedAmountClass } from '@/lib/money'
-import { cn, formatPercent } from '@/lib/utils'
+import { cn, formatPercent, toLocalIsoDate } from '@/lib/utils'
 
 type WealthMode = 'net' | 'gross' | 'financial'
 
@@ -50,18 +50,30 @@ type WealthMode = 'net' | 'gross' | 'financial'
 // metals are tangible movables; OTHER has an unknown nature and must not inflate
 // the figure by default. A peer loan is a real asset but neither liquid nor
 // invested, so it counts in net and gross wealth only. SCPI stays in: a share
-// of a real-estate fund is an intangible, exchangeable security.
+// of a real-estate fund is an intangible, exchangeable security. CROWDFUNDING stays in
+// too: a bond on a project is money the member placed to earn a return, unlike a loan
+// to someone they know.
 const EXCLUDED_FINANCIAL = new Set(['CHECKING', 'LOAN', 'REAL_ESTATE', 'PRECIOUS_METALS', 'PEER_LOAN', 'OTHER'])
+
+const AddAccountModal = lazyWithRetry(() =>
+  import('@/components/shared/AddAccountModal').then((m) => ({ default: m.AddAccountModal })),
+)
+const SyncAllModal = lazyWithRetry(() =>
+  import('@/components/sync/SyncAllModal').then((m) => ({ default: m.SyncAllModal })),
+)
 
 export function DashboardPage() {
   const { t } = useTranslation()
+  const location = useLocation()
   const [showSyncModal, setShowSyncModal] = useState(false)
+  const [hasActiveSync, setHasActiveSync] = useState(false)
   const [showAddAccountModal, setShowAddAccountModal] = useState(false)
+  const [addAccountMounted, setAddAccountMounted] = useState(false)
   const [range, setRange] = useState<TimeRange>('1Y')
   const [wealthMode, setWealthMode] = useState<WealthMode>('net')
-  const [detailGoalId, setDetailGoalId] = useState<number | null>(null)
+  const mountSyncModal = showSyncModal || hasActiveSync
 
-  const { data, isLoading, isError, refetch } = useDashboard(range)
+  const { data, isLoading, isError, refetch } = useDashboard()
   const { data: bankConnections } = useBankSyncStatus()
   const failedBanks = bankConnections?.filter(b => b.status === 'FAILED') ?? []
 
@@ -101,7 +113,19 @@ export function DashboardPage() {
     if (range === 'YTD') return new Date().getMonth() + 1
     return 12
   }, [range])
-  const { data: history } = useHistory(chartAccountIds, historyMonths)
+  // `/api/dashboard` already returns 12 months of top-level net-worth history (split=false),
+  // which NetWorthChart filters client-side for 7D/1M/3M/YTD/1Y. Only fetch `/api/history`
+  // when the chart needs a wider window (ALL) or a filtered wealth mode (gross/financial).
+  const needsRemoteHistory = range !== '24H' && (wealthMode !== 'net' || range === 'ALL')
+  const { data: history, isFetching: isHistoryFetching } = useHistory(
+    chartAccountIds,
+    historyMonths,
+    false,
+    needsRemoteHistory,
+  )
+  const chartHistory = needsRemoteHistory
+    ? (history ?? (wealthMode === 'net' ? data?.netWorthHistory : undefined))
+    : data?.netWorthHistory
   const { data: intraday } = useNetWorthIntraday(chartAccountIds, range === '24H')
 
   // Compute fromDate for PnL range
@@ -109,7 +133,7 @@ export function DashboardPage() {
     const now = new Date()
     let from: Date
     switch (range) {
-      case '24H': from = new Date(now.getTime() - 24 * 60 * 60 * 1000); break
+      case '24H': from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1); break
       case '7D': from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7); break
       case '1M': from = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate()); break
       case '3M': from = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate()); break
@@ -117,10 +141,14 @@ export function DashboardPage() {
       case '1Y': from = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()); break
       default: return undefined // ALL → live PnL only
     }
-    return from.toISOString().slice(0, 10)
+    return toLocalIsoDate(from)
   }, [range])
 
   const { data: pnlData } = usePnl(investmentAccountIds, pnlFromDate)
+  const holdingAccountIds = useMemo(
+    () => new Set(data?.assets.filter(d => d.hasHoldings).map(d => d.accountId) ?? []),
+    [data],
+  )
 
   // Compute wealth value based on selected mode
   const wealthValue = useMemo(() => {
@@ -215,7 +243,10 @@ export function DashboardPage() {
             </div>
             <Button
               type="button"
-              onClick={() => setShowAddAccountModal(true)}
+              onClick={() => {
+                setAddAccountMounted(true)
+                setShowAddAccountModal(true)
+              }}
               className="shrink-0"
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -323,6 +354,8 @@ export function DashboardPage() {
         </CardContent>
       </Card>
 
+      <FavouriteAccounts holdingAccountIds={holdingAccountIds} pnlFromDate={pnlFromDate} />
+
       {/* Charts row */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="h-[420px]">
@@ -332,7 +365,20 @@ export function DashboardPage() {
             <CardTitle>{t(`dashboard.evolution.${wealthMode}`)}</CardTitle>
           </CardHeader>
           <CardContent className="min-h-0 flex-1">
-            <NetWorthChart data={history ?? []} intraday={intraday ?? []} range={range} onRangeChange={setRange} />
+            <NetWorthChart
+              data={chartHistory ?? []}
+              intraday={intraday ?? []}
+              range={range}
+              onRangeChange={setRange}
+              totalLabel={t(
+                wealthMode === 'gross'
+                  ? 'dashboard.grossWorth'
+                  : wealthMode === 'financial'
+                    ? 'dashboard.financialWorth'
+                    : 'dashboard.netWorth',
+              )}
+              loading={chartHistory === undefined && isHistoryFetching}
+            />
           </CardContent>
         </Card>
 
@@ -340,8 +386,10 @@ export function DashboardPage() {
       </div>
 
       {/* Property wealth: gross, mortgage debt and the equity between them. Renders nothing
-          when the member owns no property. */}
-      <RealEstateSummaryCard />
+          when the member owns no visible property or SCPI. */}
+      {data.assets.some(d => d.accountType === 'REAL_ESTATE' || d.accountType === 'SCPI') && (
+        <RealEstateSummaryCard />
+      )}
 
       {/* Goals section */}
       <Card>
@@ -370,32 +418,37 @@ export function DashboardPage() {
                 .sort((a, b) => (b.percentComplete ?? 0) - (a.percentComplete ?? 0))
                 .slice(0, 3)
                 .map((goal) => (
-                <Item
+                <Link
                   key={goal.id}
-                  variant="muted"
-                  className="flex-col items-stretch rounded-xl px-4 py-3 gap-4 cursor-pointer"
-                  onClick={() => setDetailGoalId(goal.id)}
+                  to={`/goals/${goal.id}`}
+                  state={buildBackState(location)}
+                  className="block rounded-xl transition-colors hover:bg-muted/70"
                 >
-                  <ItemContent className="gap-3">
-                    <ItemDescription className="cn-font-heading text-sm font-semibold text-foreground">
-                      {goal.name}
-                    </ItemDescription>
-                    <CurrencyDisplay
-                      value={goal.currentTotal}
-                      className="text-3xl font-semibold tabular-nums"
-                    />
-                    <Progress value={goal.percentComplete ?? 0} className="[&_[data-slot=progress-indicator]]:bg-emerald-500" />
-                  </ItemContent>
-                  <ItemFooter>
-                    <span className="text-sm text-muted-foreground">
-                      {formatPercent(goal.percentComplete ?? 0, { fractionDigits: 0 })} {t('dashboard.achieved')}
-                    </span>
-                    <CurrencyDisplay
-                      value={goal.targetAmount ?? 0}
-                      className="text-sm font-medium tabular-nums"
-                    />
-                  </ItemFooter>
-                </Item>
+                  <Item
+                    variant="muted"
+                    className="flex-col items-stretch rounded-xl px-4 py-3 gap-4 cursor-pointer"
+                  >
+                    <ItemContent className="gap-3">
+                      <ItemDescription className="cn-font-heading text-sm font-semibold text-foreground">
+                        {goal.name}
+                      </ItemDescription>
+                      <CurrencyDisplay
+                        value={goal.currentTotal}
+                        className="text-3xl font-semibold tabular-nums"
+                      />
+                      <Progress value={goal.percentComplete ?? 0} />
+                    </ItemContent>
+                    <ItemFooter>
+                      <span className="text-sm text-muted-foreground">
+                        {formatPercent(goal.percentComplete ?? 0, { fractionDigits: 0 })} {t('dashboard.achieved')}
+                      </span>
+                      <CurrencyDisplay
+                        value={goal.targetAmount ?? 0}
+                        className="text-sm font-medium tabular-nums"
+                      />
+                    </ItemFooter>
+                  </Item>
+                </Link>
               ))}
               {data.goalSummaries.length > 3 && (
                 <Button variant="ghost" size="sm" className="w-full" asChild>
@@ -420,16 +473,23 @@ export function DashboardPage() {
       {/* Holdings overview */}
       <HoldingsCard />
 
-      {/* Sync all modal */}
-      <SyncAllModal open={showSyncModal} onOpenChange={setShowSyncModal} />
-
-      {/* Add first account modal (mounted on demand) */}
-      {showAddAccountModal && (
-        <AddAccountModal open={showAddAccountModal} onOpenChange={setShowAddAccountModal} />
+      {/* Sync all modal (mounted only while open or finishing an in-modal sync) */}
+      {mountSyncModal && (
+        <Suspense fallback={null}>
+          <SyncAllModal
+            open={showSyncModal}
+            onOpenChange={setShowSyncModal}
+            onActiveSyncChange={setHasActiveSync}
+          />
+        </Suspense>
       )}
 
-      {/* Goal detail modal */}
-      <GoalDetailModal goalId={detailGoalId} onClose={() => setDetailGoalId(null)} />
+      {/* Add first account modal (mounted on first open so Manual/Property sub-dialogs survive picker close) */}
+      {addAccountMounted && (
+        <Suspense fallback={null}>
+          <AddAccountModal open={showAddAccountModal} onOpenChange={setShowAddAccountModal} />
+        </Suspense>
+      )}
     </div>
   )
 }

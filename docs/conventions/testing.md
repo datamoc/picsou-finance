@@ -59,23 +59,14 @@ async fn a_member_only_sees_their_own_accounts() {
   authentication: the harness migrates one template database per run and clones it per test),
   then again on embedded SQLite with `PICSOU_TEST_DB=sqlite`. `make test-backend` and CI run
   both.
-- **CI runs the suite in shards.** One leg runs `make lint-backend unit-backend`; the others
-  each run `make integration-backend SHARD=k/n`, three on PostgreSQL and two on SQLite
-  (`DB=sqlite`). A shard takes every nth test of the binary's sorted list, so a new test needs
-  no entry anywhere, and `ci-ok` checks the shards' outputs together ran every test exactly once
-  on each engine. A test must therefore not depend on another test having run in its process.
+- **A test must not depend on another test having run in its process**: CI shards the binary.
 
 ### Tests that guard a rule
 
-Some tests exist to fail a build that breaks a project rule. Keep them, and add one when a
-rule can be checked:
-
-| Test | Rule |
-|------|------|
-| `every_migration_has_a_unique_version` (`src/db/flyway.rs`) | two branches cannot both add the same migration version |
-| `a_changed_checksum_fails`, `the_expected_schema_is_the_one_the_migrations_build` (`tests/integration/foundation/migrations.rs`) | a shipped migration is never edited; `schema.tsv` matches the migrations |
-| `tests/integration/foundation/no_floats.rs` | no `f32` or `f64` for money |
-| the route tests (`tests/integration/foundation/routes.rs`) | every endpoint of `scripts/java_endpoints.tsv` is served |
+Some tests exist to fail a build that breaks a project rule (`backend-rs/tests/integration/foundation/`,
+`frontend/src/conventions.test.ts`, `frontend/src/design-guardrails.test.ts`,
+`.github/tests/test_repo_conventions.py`). Keep them, and add one when a rule can be checked
+instead of writing the rule down.
 
 ### The HTTP contract harness
 
@@ -97,15 +88,15 @@ the contract is meant to change.
   named goal cards and their progress bars. A CSS grid or an immediate `count()`
   does not establish that the goals have loaded.
 - Run them with `make test-frontend` and `make test-e2e` (starts Vite with `VITE_DEMO_MODE=true`).
-- CI runs `make lint-frontend` and two Vitest shards (`make unit-frontend SHARD=1/2`, `SHARD=2/2`) as
-  parallel legs; `ci-ok` checks their JSON reports together ran every test file exactly once.
+- CI runs `make lint-frontend` plus `bun run build` (on the `lint` leg) and two Vitest shards
+  (`make unit-frontend SHARD=1/2`, `SHARD=2/2`) as parallel legs; `ci-ok` checks their JSON reports
+  together ran every test file exactly once.
 
 ## Sidecar tests
 
 Every `services/<name>-auth` folder keeps its tests next to `main.py` as `test_*.py`
-modules for the standard library's `unittest`: no pytest, no `tests/` subfolder, no
-`sys.path` edits. CI discovers them, so adding a connector or a test file touches no
-workflow file. The only inputs are the folder and the `ARG SIDECAR_BASE=picsou-sidecar-…`
+`unittest` modules (the layout is checked by `test_repo_conventions.py`). CI discovers them, so
+adding a connector or a test file touches no workflow file. The only inputs are the folder and the `ARG SIDECAR_BASE=picsou-sidecar-…`
 line of its Dockerfile (`.github/scripts/sidecars.py` lists them). The `sidecar` job
 runs `make test-sidecar SIDECAR=<name>-auth`: it builds the base and the image, then
 runs `python -m unittest discover` in the image, from the checkout mounted read-only,
@@ -117,15 +108,11 @@ that needs a live account or a real login is a script, not a `test_*.py` module 
 from it). `services/base` tests run the same way in the Camoufox base, which includes
 the Python one (`sidecar-base` job). Camoufox sidecars also run on a native ARM64 runner.
 
-The browserless sidecars (base `python`) also run outside a container, on macOS and
-Windows, because the desktop app (#235) starts them that way. The `native-sidecars` job
-runs `python .github/scripts/native_sidecars.py`: each one's tests from its folder with
-`services/base` on `PYTHONPATH`, then a start with uvicorn on `127.0.0.1` and a free
-port, and one `GET /health`. So a browserless sidecar must not hardcode a Linux path
-(`/tmp`, `/app`, `/data`): use `tempfile.gettempdir()` or an environment variable with
-today's Docker value as the default. CI runs it under uv on the latest 3.12 patch (the
-runners' own 3.12 stops at 3.12.10, whose `html.parser` differs). Locally, run it with
-the base image's Python after `pip install -r services/base/requirements.txt`.
+The six pure-HTTP connectors (`bourso-auth`, `cic-auth`, `cmes-auth`, `degiro-auth`,
+`natixis-auth`, `sofidy-auth`) now run natively in Rust in-process on desktop
+(`backend-rs/src/native_sidecars/`); their deprecated Python sidecars are still tested
+inside their Docker containers by `sidecar` and `sidecar-base`, and no longer run in a
+separate macOS/Windows Python job.
 
 ## Release smoke tests
 

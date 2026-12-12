@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay'
 import { useAccounts, useUpdateDebtMetadata } from '@/features/accounts/hooks'
+import { buildBackState } from '@/lib/back-navigation'
 import { formatApiError } from '@/lib/errors'
-import { formatPercent, localeFromLanguage, capitalizeFirst } from '@/lib/utils'
+import { formatPercent, localeFromLanguage, capitalizeFirst, toDate } from '@/lib/utils'
 import type { Account, DebtInfo, LinkedLoan, RealEstatePropertyLine } from '@/types/api'
 
 interface PropertyFinancingCardProps {
@@ -46,6 +47,7 @@ function debtRequest(debt: DebtInfo, linkedAccountId: number | null) {
 export function PropertyFinancingCard({ line, canEdit }: PropertyFinancingCardProps) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
   const { data: accounts } = useAccounts()
   const updateDebt = useUpdateDebtMetadata()
@@ -112,7 +114,7 @@ export function PropertyFinancingCard({ line, canEdit }: PropertyFinancingCardPr
               <li key={loan.accountId} className="flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => navigate(`/accounts/${loan.accountId}`)}
+                  onClick={() => navigate(`/accounts/${loan.accountId}`, { state: buildBackState(location) })}
                   className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-muted/40"
                 >
                   <span className="min-w-0">
@@ -125,7 +127,7 @@ export function PropertyFinancingCard({ line, canEdit }: PropertyFinancingCardPr
                     <CurrencyDisplay value={loan.outstandingBalance} className="text-sm tabular-nums" />
                     {loan.endDate && (
                       <span className="block text-xs text-muted-foreground">
-                        {capitalizeFirst(new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(new Date(loan.endDate)), locale)}
+                        {capitalizeFirst(new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(toDate(loan.endDate)), locale)}
                       </span>
                     )}
                   </span>

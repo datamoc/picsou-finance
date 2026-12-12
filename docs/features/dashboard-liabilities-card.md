@@ -1,6 +1,6 @@
 # Feature: Dashboard Liabilities Card
 
-> Last updated: 2026-11-05
+> Last updated: 2026-11-30
 
 ## Context
 
@@ -19,7 +19,7 @@ This feature addresses both issues (GitHub issue #18):
 - Dashboard data is enriched server-side (Approach 2) rather than N+1 per-loan calls, to keep the dashboard a single round-trip.
 - The Liabilities card is shown only when at least one liability (`LOAN` or `CREDIT_CARD`) exists.
 - Loans without a `Debt` row (e.g., Finary-imported loans that have only a balance) display their balance with a subtle "parameters not configured" hint — no CTA button.
-- A credit card has no amortisation, so it never shows the repayment line or the hint. It shows its next statement instead (amount due, payment date) when the provider reports it, and nothing extra otherwise (issue #197).
+- A credit card has no amortisation, so it never shows the repayment line or the hint. It shows its next statement instead (amount due, payment date) when the provider reports it, and nothing extra otherwise (issue #197). When the payment date is already past (a deferred-debit card between two statements), the same line reads as the last statement already debited ("Dernier relevé · Prélevé le …").
 
 ## Changes
 
@@ -163,7 +163,8 @@ LiabilitiesCard renders if liabilities.length > 0
 ## Gotchas / Pitfalls
 
 - **`totalLiabilities` is already negative** in the existing DTO (loan balances are stored negative). `totalMonthlyPayment` is a positive absolute value (payment amount).
-- **`percentPaid` is the loan's own progress, not the member's.** The formula is `(borrowedAmount - the loan's remaining capital) / borrowedAmount`, both unweighted (the remaining capital is the account value before `AccountAccessResolver.weigh`, not `balanceEur`). Dividing the weighted `balanceEur` by the full borrowed amount showed a half-owned loan with 25% repaid as 62.5%. Weighing both sides would cancel out for a partial share but give 0/0 for a zero share, which rendered "Parameters not configured" on a configured loan. With unweighted figures every co-owner, including a zero-share owner, sees the same progress; `null` only means no Debt row or `borrowedAmount <= 0`.
+- **`percentPaid` is the loan's own progress, not the member's.** The formula is `(borrowedAmount - the loan's remaining capital) / borrowedAmount`, both unweighted and in the loan's native currency (never mixing native `borrowedAmount` with a EUR-converted remaining balance). Dividing the weighted `balanceEur` by the full borrowed amount showed a half-owned loan with 25% repaid as 62.5%, and mixing currencies fabricated fake progress on day 1. Weighing both sides would cancel out for a partial share but give 0/0 for a zero share, which rendered "Parameters not configured" on a configured loan. With unweighted native figures every co-owner, including a zero-share owner, sees the same progress; `null` only means no Debt row or `borrowedAmount <= 0`.
+- **Monthly payments are converted to EUR.** `loans::resolve_monthly_payment` computes the installment in the loan account's currency; `dashboard.rs` converts it through `PriceRead::to_eur` before applying `access::weigh` and summing into `totalMonthlyPayment`.
 - **`percentPaid` formula uses stored balance**, not the amortization schedule. For Finary loans with manually-updated balances this is accurate enough. For loans with a Debt row, the stored balance is the computed remaining capital (updated daily by the snapshot job), so the formula is consistent.
 - **Monthly payment may be stored or computed.** Check `debt.monthlyPayment != null` first; if null, apply `M = P·r / (1−(1+r)^-n)`. This mirrors `LoanAmortizationService` — do not duplicate, extract to a shared method or call the service's helper.
 - **Check nullable fields with `!= null`, never `!== null`.** The API omits null fields, so they arrive as `undefined`. A strict `!== null` once sent a credit card down the configured-loan branch and rendered `NaN% · NaN €/mo` (issue #197).

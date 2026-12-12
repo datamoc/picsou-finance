@@ -166,8 +166,9 @@ impl NativeSidecars {
         );
         registry.register(
             "cic-auth",
-            Arc::new(cic::NativeCic::with_base_url(
+            Arc::new(cic::NativeCic::with_base_urls(
                 config.native_sidecar_url("cic"),
+                config.native_sidecar_url("credit-mutuel"),
             )),
         );
         let mut natixis =
@@ -180,6 +181,7 @@ impl NativeSidecars {
         );
         let bourso = bourso::BoursoConfig {
             passkey_bridge: natixis::PasskeyBridge::from_config(config),
+            zone: config.timezone,
             ..Default::default()
         };
         registry.register(

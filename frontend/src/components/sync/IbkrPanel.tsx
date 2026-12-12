@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { IbkrFlexGuide } from '@/components/sync/IbkrFlexGuide'
 import { ArrowsClockwise, SignOut, Key, Hash, Warning, CircleNotch } from '@phosphor-icons/react'
 import { useIbkrStatus, useConnectIbkr, useSyncIbkr, useDisconnectIbkr } from '@/features/sync/hooks'
 import { extractErrorMessage } from '@/lib/errors'
@@ -64,7 +65,7 @@ export function IbkrPanel({ onConnected }: IbkrPanelProps = {}) {
               {isError ? (
                 <Badge className="bg-destructive/10 text-destructive">{t('sync.ibkr.statusError')}</Badge>
               ) : (
-                <Badge className="bg-green-500/10 text-green-600 dark:text-green-400">
+                <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   {t('sync.ibkr.connected')}
                 </Badge>
               )}
@@ -173,6 +174,8 @@ export function IbkrPanel({ onConnected }: IbkrPanelProps = {}) {
           </Card>
         </form>
       )}
+
+      <IbkrFlexGuide className={isConnected ? undefined : 'mx-auto max-w-lg'} />
 
       <ConfirmDialog
         open={showDisconnectConfirm}

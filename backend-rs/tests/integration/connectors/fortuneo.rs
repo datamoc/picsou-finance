@@ -816,3 +816,457 @@ async fn interrupted_syncs_become_retryable_failures() {
     assert_eq!(recovered, 1);
     assert_eq!(status(&client).await["lastSyncError"], "INTERNAL_ERROR");
 }
+
+#[tokio::test]
+async fn cash_reconstruction_handles_overdraft_quiet_days_manual_rows_and_future_transactions() {
+    let s = Synced::new().await;
+    let today = s.today();
+    // Establish the account first so we can add a manual annotation and an existing snapshot.
+    assert_eq!(
+        s.sync(json!([checking("-50", vec![])])).await["syncStatus"],
+        "SUCCESS"
+    );
+    let account_id = s.account_id().await;
+    // Manual annotation on a synced account must never affect reconstructed balances.
+    picsou::db::query(
+        "INSERT INTO \"transaction\" (account_id, date, description, amount, native_currency, is_manual, created_at) \
+         VALUES ($1, $2, 'MANUAL NOTE', 500, 'EUR', true, now())",
+    )
+    .bind(account_id)
+    .bind(today - chrono::Days::new(3))
+    .execute(&s.app.state.db)
+    .await
+    .unwrap();
+    // Existing snapshot on day -4 with a distinct invested_amount must be preserved.
+    picsou::db::query(
+        "INSERT INTO balance_snapshot (account_id, date, balance, invested_amount, created_at, source) \
+         VALUES ($1, $2, 30, 777, now(), 'MANUAL')",
+    )
+    .bind(account_id)
+    .bind(today - chrono::Days::new(4))
+    .execute(&s.app.state.db)
+    .await
+    .unwrap();
+
+    // Synced ledger: day -7 (+30), quiet days -6..-5, day -4 (0 net via +10/-10), quiet day -3,
+    // day -2 (-80 -> overdraft -50), quiet day -1, future day +3 (-999, must be ignored).
+    let rows = vec![
+        tx(Some("op-1"), &day(today, 7), "INIT", "30"),
+        tx(Some("op-2"), &day(today, 4), "IN", "10"),
+        tx(Some("op-3"), &day(today, 4), "OUT", "-10"),
+        tx(Some("op-4"), &day(today, 2), "OVERDRAFT", "-80"),
+        tx(
+            Some("op-future"),
+            &(today + chrono::Days::new(3)).to_string(),
+            "FUTURE",
+            "-999",
+        ),
+    ];
+    assert_eq!(
+        s.sync(json!([checking("-50", rows)])).await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance, invested_amount FROM balance_snapshot ORDER BY date",
+    )
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![
+            (day(today, 7), d("30"), d("30")),
+            (day(today, 4), d("30"), d("777")),
+            (day(today, 2), d("-50"), d("-50")),
+            (today.to_string(), d("-50"), d("-50")),
+        ],
+        "quiet days get no row, manual annotations and future rows are ignored, existing row stays"
+    );
+}
+
+#[tokio::test]
+async fn cash_reconstruction_survives_an_earlier_intraday_snapshot_and_backdated_settlement() {
+    let s = Synced::new().await;
+    let today = s.today();
+    assert_eq!(
+        s.sync(json!([checking("1000", vec![])])).await["syncStatus"],
+        "SUCCESS"
+    );
+    let account_id = s.account_id().await;
+    // Simulate a morning sync on day -5 before a -45 debit settled later that same day.
+    picsou::db::query(
+        "INSERT INTO balance_snapshot (account_id, date, balance, invested_amount, created_at, source) \
+         VALUES ($1, $2, 1000, 1000, now(), 'DERIVED')",
+    )
+    .bind(account_id)
+    .bind(today - chrono::Days::new(5))
+    .execute(&s.app.state.db)
+    .await
+    .unwrap();
+
+    let rows = vec![
+        tx(Some("op-1"), &day(today, 5), "AFTERNOON DEBIT", "-45"),
+        tx(Some("op-2"), &day(today, 3), "GROCERIES", "-20"),
+        tx(Some("op-3"), &day(today, 2), "COFFEE", "-10"),
+    ];
+    assert_eq!(
+        s.sync(json!([checking("925", rows)])).await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance, invested_amount FROM balance_snapshot ORDER BY date",
+    )
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![
+            (day(today, 5), d("1000"), d("1000")),
+            (day(today, 3), d("935"), d("935")),
+            (day(today, 2), d("925"), d("925")),
+            (today.to_string(), d("925"), d("925")),
+        ],
+        "an intraday snapshot before a same-day debit must not block reconstructing later holes"
+    );
+}
+
+#[tokio::test]
+async fn accounts_without_eligible_history_keep_only_the_anchor_snapshot() {
+    let s = Synced::new().await;
+    let today = s.today();
+    let future = (today + chrono::Days::new(2)).to_string();
+    let dividend = json!({
+        "externalId": "div-1", "date": day(today, 3), "label": "COUPON", "amount": n("12"),
+        "txType": "DIVIDEND"
+    });
+    let today_buy = json!({
+        "externalId": "buy-today", "date": today.to_string(), "label": "ACME", "amount": n("-100"),
+        "txType": "BUY", "quantity": n("1"), "unitPrice": n("100"), "isin": "FR0000120271"
+    });
+
+    assert_eq!(
+        s.sync(json!([
+            checking("250", vec![tx(Some("f-1"), &future, "SCHEDULED", "-25")]),
+            pea(
+                vec![position(Some("FR0000120271"), "ACME", "1", "100")],
+                "100",
+                "0",
+                vec![dividend, today_buy]
+            ),
+        ]))
+        .await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance FROM balance_snapshot ORDER BY account_id, date",
+    )
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![(today.to_string(), d("250")), (today.to_string(), d("100")),],
+        "neither account has eligible past movements, so only today's anchor rows exist"
+    );
+}
+
+#[tokio::test]
+async fn securities_reconstruction_handles_missing_prices_unknown_basis_and_rebuy() {
+    let s = Synced::new().await;
+    let today = s.today();
+    // Day -4 intentionally has no price_snapshot and must be skipped (never valued at 0).
+    for (days_ago, price) in [(5, "100"), (3, "120"), (2, "130"), (1, "140")] {
+        picsou::db::query(
+            "INSERT INTO price_snapshot (ticker, date, price_eur, created_at) VALUES ('FR0000120271', $1, $2, now())",
+        )
+        .bind(today - chrono::Days::new(days_ago))
+        .bind(d(price))
+        .execute(&s.app.state.db)
+        .await
+        .unwrap();
+    }
+    let rows = vec![
+        // Buy without unitPrice: basis is unknown -> invested equals value.
+        json!({
+            "externalId": "op-1", "date": day(today, 5), "label": "ACME", "amount": n("-200"),
+            "txType": "BUY", "quantity": n("2"), "isin": "FR0000120271"
+        }),
+        // Full sell on day -3: zero held -> no snapshot on day -3, cost basis resets.
+        json!({
+            "externalId": "op-2", "date": day(today, 3), "label": "ACME", "amount": n("240"),
+            "txType": "SELL", "quantity": n("2"), "unitPrice": n("120"), "isin": "FR0000120271"
+        }),
+        // Re-buy on day -2 with known unitPrice + fees: fresh basis = 3 * 125 + 2.50 = 377.50.
+        json!({
+            "externalId": "op-3", "date": day(today, 2), "label": "ACME", "amount": n("-377.50"),
+            "txType": "BUY", "quantity": n("3"), "unitPrice": n("125"), "fees": n("2.50"),
+            "isin": "FR0000120271"
+        }),
+    ];
+
+    assert_eq!(
+        s.sync(json!([pea(
+            vec![position(Some("FR0000120271"), "ACME", "3", "420")],
+            "420",
+            "0",
+            rows
+        )]))
+        .await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance, invested_amount FROM balance_snapshot WHERE date < $1 ORDER BY date",
+    )
+    .bind(today)
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![
+            (day(today, 5), d("200"), d("200")),
+            (day(today, 2), d("390"), d("377.5")),
+            (day(today, 1), d("420"), d("377.5")),
+        ],
+        "missing price day -4 and zero-held day -3 are skipped; re-buy starts a fresh basis"
+    );
+}
+
+#[tokio::test]
+async fn reconstruction_uses_civil_today_from_app_timezone() {
+    use chrono::TimeZone;
+
+    let sidecar = MockServer::start().await;
+    let app = TestApp::builder()
+        .with_admin()
+        .env(URL, sidecar.uri())
+        .env("APP_TIMEZONE", "Europe/Paris")
+        .spawn()
+        .await;
+    // 23:30 UTC on Jan 15 is 00:30 on Jan 16 in Europe/Paris (UTC+1).
+    app.clock.set(
+        chrono::Utc
+            .with_ymd_and_hms(2026, 1, 15, 23, 30, 0)
+            .unwrap(),
+    );
+    let (client, member_id) = admin(&app).await;
+    store_session(&app, BANK, member_id, "plain-state").await;
+
+    let body = json!([checking(
+        "100",
+        vec![
+            tx(Some("op-1"), "2026-01-14", "OLD", "50"),
+            tx(Some("op-2"), "2026-01-16", "PARIS TODAY", "-20"),
+            tx(Some("op-3"), "2026-01-17", "PARIS TOMORROW", "-999"),
+        ]
+    )]);
+    Mock::given(method("POST"))
+        .and(path("/accounts"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .up_to_n_times(1)
+        .mount(&sidecar)
+        .await;
+
+    assert_eq!(client.post("/api/fortuneo/sync").send().await.status, 202);
+    settle(&app).await;
+    assert_eq!(status(&client).await["syncStatus"], "SUCCESS");
+
+    let snapshots: Vec<(String, Decimal, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance, invested_amount FROM balance_snapshot ORDER BY date",
+    )
+    .fetch_all(&app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![
+            ("2026-01-14".into(), d("120"), d("120")),
+            ("2026-01-16".into(), d("100"), d("100")),
+        ],
+        "civil today is 2026-01-16 in Europe/Paris: Jan 16 is reversed, Jan 17 is future"
+    );
+}
+
+#[tokio::test]
+async fn securities_reconstruction_replays_exchange_operations_and_ignores_non_exchange_movements()
+{
+    let s = Synced::new().await;
+    let today = s.today();
+    for days_ago in 1..=6 {
+        for (isin, price) in [
+            ("XX0000000001", "10"),
+            ("XX0000000002", "20"),
+            ("XX0000000003", "20"),
+        ] {
+            picsou::db::query(
+                "INSERT INTO price_snapshot (ticker, date, price_eur, created_at) VALUES ($1, $2, $3, now())",
+            )
+            .bind(isin)
+            .bind(today - chrono::Days::new(days_ago))
+            .bind(d(price))
+            .execute(&s.app.state.db)
+            .await
+            .unwrap();
+        }
+    }
+    let rows = vec![
+        json!({
+            "externalId": "op-1", "date": day(today, 6), "label": "OLD STOCK",
+            "amount": n("-50"), "type": "Achat Comptant", "txType": "BUY",
+            "quantity": n("5"), "unitPrice": n("10"), "isin": "XX0000000001"
+        }),
+        json!({
+            "externalId": "op-2", "date": day(today, 6), "label": "KEPT STOCK",
+            "amount": n("-20"), "type": "Achat Comptant", "txType": "BUY",
+            "quantity": n("1"), "unitPrice": n("20"), "isin": "XX0000000003"
+        }),
+        // Fortuneo reports conversions with `"type": "Echange"`, `txType: null`, amount 0, unsigned.
+        json!({
+            "externalId": "op-3", "date": day(today, 4), "label": "OLD STOCK",
+            "amount": n("0"), "type": "Echange", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000001"
+        }),
+        json!({
+            "externalId": "op-4", "date": day(today, 4), "label": "NEW LOYALTY",
+            "amount": n("0"), "type": "Echange", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000002"
+        }),
+        // Unrelated unsigned bonus-share inflows on day -2 must not be misread as a conversion.
+        json!({
+            "externalId": "op-5", "date": day(today, 2), "label": "NEW LOYALTY",
+            "amount": n("0"), "type": "Attribution gratuite", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000002"
+        }),
+        json!({
+            "externalId": "op-6", "date": day(today, 2), "label": "KEPT STOCK",
+            "amount": n("0"), "type": "Attribution gratuite", "txType": null,
+            "quantity": n("1"), "isin": "XX0000000003"
+        }),
+    ];
+
+    assert_eq!(
+        s.sync(json!([pea(
+            vec![
+                position(Some("XX0000000002"), "NEW", "10", "200"),
+                position(Some("XX0000000003"), "KEPT", "2", "40"),
+            ],
+            "240",
+            "0",
+            rows
+        )]))
+        .await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance FROM balance_snapshot WHERE date < $1 ORDER BY date",
+    )
+    .bind(today)
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        snapshots,
+        vec![
+            // Before conversion: 5 OLD (50) + 1 KEPT (20) = 70.
+            (day(today, 6), d("70")),
+            (day(today, 5), d("70")),
+            // From conversion on: 5 NEW (100) + 1 KEPT (20) = 120; bonus inflows on day -2 stay ignored.
+            (day(today, 4), d("120")),
+            (day(today, 3), d("120")),
+            (day(today, 2), d("120")),
+            (day(today, 1), d("120")),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn securities_reconstruction_ignores_an_exchange_cancelled_later() {
+    let s = Synced::new().await;
+    let today = s.today();
+    for days_ago in 1..=6 {
+        for (isin, price) in [
+            ("XX0000000001", "10"),
+            ("XX0000000002", "20"),
+            ("XX0000000003", "20"),
+        ] {
+            picsou::db::query(
+                "INSERT INTO price_snapshot (ticker, date, price_eur, created_at) VALUES ($1, $2, $3, now())",
+            )
+            .bind(isin)
+            .bind(today - chrono::Days::new(days_ago))
+            .bind(d(price))
+            .execute(&s.app.state.db)
+            .await
+            .unwrap();
+        }
+    }
+    let rows = vec![
+        json!({
+            "externalId": "op-1", "date": day(today, 6), "label": "OLD STOCK",
+            "amount": n("-50"), "type": "Achat Comptant", "txType": "BUY",
+            "quantity": n("5"), "unitPrice": n("10"), "isin": "XX0000000001"
+        }),
+        json!({
+            "externalId": "op-2", "date": day(today, 6), "label": "KEPT STOCK",
+            "amount": n("-20"), "type": "Achat Comptant", "txType": "BUY",
+            "quantity": n("1"), "unitPrice": n("20"), "isin": "XX0000000003"
+        }),
+        json!({
+            "externalId": "op-3", "date": day(today, 4), "label": "OLD STOCK",
+            "amount": n("0"), "type": "Echange", "txType": null,
+            "quantity": n("-5"), "isin": "XX0000000001"
+        }),
+        json!({
+            "externalId": "op-4", "date": day(today, 4), "label": "NEW LOYALTY",
+            "amount": n("0"), "type": "Echange", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000002"
+        }),
+        // The exchange is cancelled the next day: neither leg may be replayed.
+        json!({
+            "externalId": "op-5", "date": day(today, 3), "label": "NEW LOYALTY",
+            "amount": n("0"), "type": "ANNUL. Echange", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000002"
+        }),
+        json!({
+            "externalId": "op-6", "date": day(today, 3), "label": "OLD STOCK",
+            "amount": n("0"), "type": "ANNUL. Echange", "txType": null,
+            "quantity": n("5"), "isin": "XX0000000001"
+        }),
+    ];
+
+    assert_eq!(
+        s.sync(json!([pea(
+            vec![
+                position(Some("XX0000000001"), "OLD", "5", "50"),
+                position(Some("XX0000000003"), "KEPT", "1", "20"),
+            ],
+            "70",
+            "0",
+            rows
+        )]))
+        .await["syncStatus"],
+        "SUCCESS"
+    );
+
+    let snapshots: Vec<(String, Decimal)> = picsou::db::query_as(
+        "SELECT date::text, balance FROM balance_snapshot WHERE date < $1 ORDER BY date",
+    )
+    .bind(today)
+    .fetch_all(&s.app.state.db)
+    .await
+    .unwrap();
+    // 5 OLD (50) + 1 KEPT (20) every day: the cancelled exchange never happened.
+    assert_eq!(
+        snapshots,
+        (1..=6)
+            .rev()
+            .map(|n| (day(today, n), d("70")))
+            .collect::<Vec<_>>()
+    );
+}

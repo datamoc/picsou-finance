@@ -18,7 +18,7 @@ green `make test-…` locally is the CI job. `make help` lists them.
 | Command | What it does |
 |---|---|
 | `make dev` | PostgreSQL in Docker on `127.0.0.1:5432` (container `picsou-db` with user, password and database `picsou`, kept between runs), the backend on http://localhost:8080 (`cargo run` in `backend-rs` with the `dev` profile, with the `JWT_SECRET` and `CRYPTO_ENCRYPTION_KEY` generated when `picsou-db` is created and stored in it, so every checkout decrypts the same data; exported values win; a `picsou-db` created by hand before `make dev` holds none, so export the `JWT_SECRET` and `CRYPTO_ENCRYPTION_KEY` you ran it with) and Vite on https://localhost:5173 (proxies `/api/*` to the backend). Ctrl-C stops both processes. |
-| `make new-migration NAME=x` | Scaffolds the next free PostgreSQL (`backend-rs/migrations/V<n>__x.sql`) and SQLite (`backend-rs/src/db/sqlite/migrations/V<m>__x.sql`) migration on up-to-date `main` and the working tree, and registers the SQLite file in `backend-rs/src/db/sqlite/migrate.rs`. Pass `REMOTE=upstream` from a fork, `DRY_RUN=1` to preview, or `NO_FETCH=1` to skip `git fetch`. |
+| `make new-migration NAME=x` | Scaffolds the next free PostgreSQL (`backend-rs/migrations/V<n>__x.sql`) and SQLite (`backend-rs/src/db/sqlite/migrations/V<m>__x.sql`) migration above the remote-tracking `main`, `release/*` branches and the working tree, and registers the SQLite file in `backend-rs/src/db/sqlite/migrate.rs`. Pass `REMOTE=upstream` from a fork, `DRY_RUN=1` to preview, or `NO_FETCH=1` to skip `git fetch`. |
 | `make test` | Every suite below, in order. |
 | `make test-backend` | The backend: `cargo fmt --check`, `clippy -D warnings`, then every test (`TEST=routes` filters by name), then the integration tests again on embedded SQLite. The PostgreSQL tests create and drop their own databases on PostgreSQL 16 at `127.0.0.1:55432`, user `picsou`, trust authentication; for example `docker run -d --name picsou-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=picsou -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine`. |
 | `make lint-backend` | `cargo fmt --check` and `clippy -D warnings` only. |
@@ -34,7 +34,8 @@ green `make test-…` locally is the CI job. `make help` lists them.
 | `make desktop` | The desktop app for this machine (Linux `.deb` and AppImage, macOS `.app`, Windows installer): the shell links the backend and carries the SPA; its data is an embedded SQLite database. See [desktop-app.md](docs/features/desktop-app.md). |
 | `make format` | Prettier on the frontend sources. |
 | `make deps` | Reinstalls the frontend dependencies (after a `bun.lock` change). |
-| `make release VERSION=x.y.z` | Maintainers. Checks that `CHANGELOG.md` has a `## [x.y.z]` section, that the tree is clean and `HEAD` is on `origin/main`, then tags and pushes the tag (`REMOTE=upstream` from a fork). CI publishes the images and the chart once green. |
+| `make changelog VERSION=x.y.z` | Maintainers. Moves the `changelog.d/` fragments and the `[Unreleased]` entries into a new `## [x.y.z] — <today>` section of `CHANGELOG.md` and deletes the fragments. |
+| `make release VERSION=x.y.z` | Maintainers. Checks that `CHANGELOG.md` has a `## [x.y.z]` section, that `frontend/package.json`, `desktop/src-tauri/Cargo.toml` (+ `Cargo.lock`), and `backend-rs/Cargo.toml` (+ `Cargo.lock`) all match `x.y.z`, that the tree is clean and `HEAD` is on `origin/main`, then tags and pushes the tag (`REMOTE=upstream` from a fork). CI publishes the images and the chart once green. |
 
 `bun run build` (`tsc` + Vite) runs inside the app image, so `make build` fails on
 a type error.
@@ -64,13 +65,12 @@ accept the browser warning once.
   (see [Releases](#releases)).
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org/) —
   `feat(scope):`, `fix(scope):`, `refactor(scope):`, `docs:`, `test:`, `chore:`.
-- **Code style**: read [`docs/conventions/`](docs/conventions/) and the
-  module guides ([`backend-rs/README.md`](backend-rs/README.md),
-  [`frontend/CLAUDE.md`](frontend/CLAUDE.md)) before coding. The
-  non-negotiables live in [`docs/CODING_RULES.md`](docs/CODING_RULES.md).
-- **Database**: schema changes go through Flyway migrations
-  (`backend-rs/migrations/`) — never edit a migration that is on
-  `main`; add a new versioned file (numbering: see
+- **Code style**: read [`docs/conventions/`](docs/conventions/) and
+  [`backend-rs/README.md`](backend-rs/README.md) before coding. The mechanical
+  rules are tests (`frontend/src/conventions.test.ts`,
+  `.github/tests/test_repo_conventions.py`, `backend-rs/tests/integration/foundation/`).
+- **Database**: schema changes go through migrations
+  (`backend-rs/migrations/`); add a new versioned file (numbering: see
   [Before you open a pull request](#before-you-open-a-pull-request)).
 - **i18n**: user-visible strings go through `useTranslation()`; add every new
   key to all four locale files (`fr`, `en`, `de`, `es`).
@@ -86,38 +86,42 @@ visual consistency across Picsou and **blocks merge** (both in automated CI via
 is rejected with the matching rule and expected pattern.
 
 ### 1. Typography & readable text sizes
-- **Single font family (`Plus Jakarta Sans`)**: Picsou uses `'Plus Jakarta Sans Variable', sans-serif`
-  globally (`frontend/src/index.css`). Never swap it back to Geist, never pair a second display/serif
-  font, and never load external CDN fonts. *(Enforced in CI.)*
+- **Two bundled font families (`Libre Franklin` + `DM Sans`)**: Picsou uses
+  `'Libre Franklin Variable', sans-serif` (`--font-heading`, `@fontsource-variable/libre-franklin`)
+  for the logo and all headings (`h1`–`h3`, `PageHeader`, `CardTitle`, `DialogTitle`, `SheetTitle`,
+  and section titles), and `'DM Sans Variable', sans-serif` (`--font-sans` and `--font-mono`,
+  `@fontsource-variable/dm-sans`) for all body text, tabular amounts, buttons, inputs, tables, and
+  charts (`frontend/src/index.css`). Hierarchy comes from weight and size: never introduce a third
+  font family and never load external CDN fonts. *(Enforced in CI.)*
 - **Body & description paragraphs**: always use `text-sm` (`0.875rem`), never `text-xs`, for
   descriptions, hints, scopes, banners, and form help text. Reserve `text-xs` strictly for compact
   metadata (dates, counters, badges, table column headers).
 - **Placeholders**: keep placeholders muted (`placeholder:text-muted-foreground/45`, configured
-  globally in `Input`). Never use misleading example numbers (such as `placeholder="100"`) that
-  look like prefilled values; use explicit unit labels (e.g., `Montant (€)`).
+  globally in `Input`); the unit goes in the label (`Montant (€)`), not an example number in the
+  field (`layout-guardrails.test.ts`).
 
 ### 2. Palette & restraint
-- **No yellow or amber UI chrome**: never use `bg-amber-*`, `text-amber-*`, `border-amber-*`,
-  `bg-yellow-*`, `text-yellow-*`, or `border-yellow-*` for banners, cards, badges, warnings, or
-  buttons. Use neutral muted surfaces, Coffre Blue (`primary`) for primary interactive state, or
-  `destructive` red for real errors and destructive actions. *(Enforced in CI; only the 3 tiny
-  semantic status dots in `PriceFreshnessDot`, `LoanMonthlyBreakdownCard`, and `SetupStepAdmin` are
-  exempt.)*
-- **No blue-on-blue icon boxes**: icons inside neutral containers use `bg-muted text-foreground` or
-  `text-muted-foreground`, never saturated blue boxes inside blue cards.
+- **No yellow, amber, or blue UI chrome**: never use `bg-amber-*`, `text-amber-*`, `border-amber-*`,
+  `bg-yellow-*`, `text-yellow-*`, `border-yellow-*`, or `blue-*`/`indigo-*`/`sky-*`/`cyan-*` classes for
+  banners, cards, badges, warnings, or buttons. Use neutral muted surfaces, Emerald (`primary`,
+  `#0B6B4F` light / `#49C89B` dark) for primary interactive state, or `destructive` red for real
+  errors and destructive actions. *(Enforced in CI; only the 3 tiny semantic status dots in
+  `PriceFreshnessDot`, `LoanMonthlyBreakdownCard`, and `SetupStepAdmin` are exempt from the
+  amber rule, and categorical `--slice-N` chart tokens are exempt from the blue rule.)*
+- **No saturated-on-saturated icon boxes**: icons inside neutral containers use `bg-muted text-foreground` or
+  `text-muted-foreground`, never saturated boxes inside saturated cards.
 - **No bare `variant="link"` buttons**: use `variant="outline"` or `variant="ghost"` buttons for
-  actions, never unstyled blue text link-buttons. *(Enforced in CI.)*
+  actions, never unstyled text link-buttons. *(Enforced in CI.)*
 
 ### 3. Layout widths, spacing & grids
 - **Main workspace width**: pages sit inside `AppLayout` (`mx-auto w-full max-w-7xl` with
-  `p-4 md:px-6 md:py-2 lg:px-8`), keeping wide monitors centered and airy. Do not break out of this
+  `p-4 md:px-6 md:py-[var(--main-content-pad-y)] lg:px-8`), keeping wide monitors centered and airy. Do not break out of this
   container with arbitrary full-bleed wrappers or cramped `px-1` padding.
 - **Sidebar**: Picsou uses one single full-height desktop sidebar (`w-64`, `AppSidebar.tsx`) with
   the navigation items, the compact `SidebarWhatsNewCard` ("Nouveautés" + GitHub star), and one
   unified account dropdown menu at the bottom (Settings, Sync, Privacy toggle, Admin, Logout). Do
   not add floating corner buttons or extra sidebars.
-- **Custom CSS grids**: whenever writing arbitrary `grid-cols-[...]` tracks (for example
-  `lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]`), always wrap `fr` tracks in `minmax(0, ...)` and put
+- **Custom CSS grids**: `fr` tracks are wrapped in `minmax(0, ...)` (`layout-guardrails.test.ts`); put
   `min-w-0` on flexing text containers so long strings (IBANs, URLs, rule patterns) truncate cleanly
   instead of blowing out column widths.
 - **Tables**: every data `<table>` must sit inside an `overflow-x-auto` (or `overflow-auto`) wrapper
@@ -153,8 +157,8 @@ is rejected with the matching rule and expected pattern.
   - `DropdownMenu` / `Select` / autocomplete popovers (`[data-radix-popper-content-wrapper]`): `z-[60]`
   - `Tooltip`: `z-[70]`
 - **Popover collision padding & surface**: all Radix popovers (`DropdownMenuContent`,
-  `SelectContent`, `TooltipContent`) keep `collisionPadding={16}` (`12` for tooltips) and crisp
-  opaque `bg-popover border border-border/60 shadow-lg` surfaces so menus never clip off viewport
+  `SelectContent`, `TooltipContent`) keep `collisionPadding={16}` (`12` for tooltips); menus use
+  opaque `bg-popover border border-border/60 shadow-lg` surfaces and tooltips an inverted `bg-foreground` one, so menus never clip off viewport
   edges or bleed text through behind them.
 
 ### 6. Standard components (no native OS widgets)
@@ -201,9 +205,11 @@ is rejected with the matching rule and expected pattern.
     `et` instead of `&`; keep labels natural and complete (no telegraphic keyword chains).
   - **GitHub stars**: keep the word **star** across all locales (`Laisser une star sur GitHub`,
     `Star on GitHub`, `Star auf GitHub geben`, `Dar una star en GitHub`).
-- **Release highlights (`frontend/src/lib/whats-new.ts`)**: when cutting a new release, add the
-  version summary and highlights at the top of `WHATS_NEW_RELEASES` in all 4 locales (`fr`, `en`,
-  `de`, `es`) alongside `CHANGELOG.md` so the sidebar "Nouveautés" card updates automatically.
+- **Release highlights (`frontend/src/lib/whats-new-latest.ts` & `whats-new-archive.ts`)**: when
+  cutting a new release, move the previous `LATEST_WHATS_NEW` entry to the top of
+  `WHATS_NEW_ARCHIVE` in `whats-new-archive.ts` and replace `LATEST_WHATS_NEW` in
+  `whats-new-latest.ts` in all 4 locales (`fr`, `en`, `de`, `es`) alongside `CHANGELOG.md` so the
+  sidebar "Nouveautés" card updates automatically while archived notes stay out of the entry bundle.
 
 ## Documentation
 
@@ -231,14 +237,16 @@ Documentation lives in `docs/` and is written in **English**:
   happens only for a very large update, decided by the maintainer.
 - **Migrations** take the next free `V<n>` on up-to-date `main` (`make new-migration NAME=x`
   computes both PostgreSQL and SQLite versions). If another pull request merges first, renumber
-  your unmerged file; never renumber or edit a migration already on `main`.
-- **`CHANGELOG.md`**: add one entry under `[Unreleased]` on `main` as the last step, after your
-  final sync.
+  your unmerged file.
+- **Changelog**: [`changelog.d/`](changelog.d/README.md) fragments, not lines in `CHANGELOG.md`.
 - **Release flow (maintainers).** A release is a tag on `main`:
   1. Merge what is ready on `main`.
-  2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z]` (leaving an empty
-     `## [Unreleased]` above it), add the release entry to `frontend/src/lib/whats-new.ts` (all
-     four locales), and bump `frontend/package.json`. Merge that commit to `main`.
+  2. Run `make changelog VERSION=x.y.z`: it moves the `changelog.d/` fragments and any entry
+     still under `[Unreleased]` into a new `## [x.y.z]` section (leaving an empty
+     `## [Unreleased]` above it) and deletes the fragments. Update `frontend/src/lib/whats-new-latest.ts`
+     (moving the previous release into `whats-new-archive.ts`, all four locales), bump `frontend/package.json`, and run
+     `python3 .github/scripts/desktop_release.py stamp x.y.z` to align `desktop/src-tauri` and
+     `backend-rs` (`Cargo.toml` and `Cargo.lock`). Merge that commit to `main`.
   3. Pull `main` and run `make release VERSION=x.y.z` (`HEAD` must be on `origin/main`). Pushing
      the tag runs CI to publish the Docker images and the Helm chart.
   4. Publish the GitHub Release for that tag using the `CHANGELOG.md` section as the release
@@ -260,7 +268,7 @@ the checklist below.
 
 1. **One concern per pull request.** A refactor, a feature and a dependency bump are three pull
    requests. Do not mix a mechanical change (rename, move, reformat) with behaviour changes.
-2. **Stay under about 600 changed lines**, not counting lockfiles, `CHANGELOG.md`, snapshots and
+2. **Stay under about 600 changed lines**, not counting lockfiles, the changelog, snapshots and
    fixtures. It is a soft budget: a workflow comments when a ready, human-authored pull request
    against `main` is above it (never on a draft or a bot's) and never blocks it. If the work is
    bigger, land a small refactor first, then the feature in complete slices that each build and
@@ -272,7 +280,9 @@ the checklist below.
 4. **Sync with `main` and get CI green before asking for review.** Merge `origin/main` (or
    `upstream/main` from a fork) into your branch (a merge, not a rebase, so commits others fetched
    stay valid) right before you open the pull request and again before you ask for another round;
-   run the `make test-…` targets your change touches. Open a draft while it is red.
+   run the `make test-…` targets your change touches. Open a draft while it is red. A draft runs
+   a light CI selection (no image builds, browsers, macOS or Windows runners); marking it ready for
+   review starts the full run, and a pull request merges only on that full run.
 5. **Test every behaviour change**, including the failure case (a fix starts with a test that
    fails without it). Tests must not depend on the date or the time of day: inject a `Clock` or
    use dates relative to a fixed one, never `Utc::now()` or `new Date()` against a literal date. A test that
@@ -281,18 +291,17 @@ the checklist below.
    computes it for PostgreSQL and SQLite). Another open pull request may take the same number:
    whichever merges second renumbers its own **unmerged** files (and anything that names them)
    after syncing with `main`, keeping their order and numbering them after the latest version on
-   `main`; the `every_migration_has_a_unique_version` test fails the build on a duplicate. Never
-   renumber or edit a migration that is already on `main`
+   `main`. CI refuses an edit, rename or deletion of a migration already on `main`
    ([why](docs/conventions/database.md#writing-a-new-migration)). Name the version in the pull
    request description. A local `picsou-db` that already applied the old number refuses the
    renumbered file (checksum mismatch): `docker rm -f picsou-db` then `make db` starts it over,
    and **deletes its data and its generated `CRYPTO_ENCRYPTION_KEY`**. Dump what you need first
    (`pg_dump`) and keep the key (`docker exec picsou-db printenv PICSOU_DEV_CRYPTO_ENCRYPTION_KEY`),
    because encrypted credentials in a dump cannot be read without it.
-7. **`CHANGELOG.md`**: one entry under `[Unreleased]` on `main` for a user-visible change, written
-   as the last step, after your final sync with `main`, so it rarely conflicts. When it does (every
-   pull request appends to the same place), keep both entries. The same goes for the table in
-   [`docs/INDEX.md`](docs/INDEX.md).
+7. **Changelog**: a user-visible change needs a [`changelog.d/`](changelog.d/README.md)
+   fragment, whatever its type (a `perf` or `refactor` that users notice included). CI checks
+   only a `feat` or `fix` that changes `frontend/src` or `backend-rs/src` outside tests, so for
+   the other types the reviewer checks it. When the table in [`docs/INDEX.md`](docs/INDEX.md) conflicts, keep both rows.
 8. **No stacked pull requests** (one branch built on another open pull request) unless the
    maintainer agreed. A squash merge rewrites the lower pull request, and the upper one then
    conflicts in every file they share. If you do stack: base the upper pull request on `main` and
@@ -328,8 +337,8 @@ responsible for every line you push.
   CodeRabbit the same way: answer or fix every thread before requesting the maintainer. Put what
   the loop found in the pull request description.
 - **Do not weaken a rule to pass.** If a lint, test or convention gets in the way, say so in the
-  description instead of editing the rule in the same diff
-  ([`docs/CODING_RULES.md`](docs/CODING_RULES.md), rule 0).
+  description instead of editing the rule in the same diff: a rule change is a pull request of
+  its own.
 
 Optional, open-source tools that fit this loop. They are recommendations, not requirements:
 

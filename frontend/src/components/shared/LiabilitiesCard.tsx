@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay'
-import { formatLocalDate, formatPercent } from '@/lib/utils'
+import { formatLocalDate, formatPercent, toLocalIsoDate } from '@/lib/utils'
 import type { DashboardLiability } from '@/types/api'
 
 interface Props {
@@ -78,11 +78,11 @@ function LoanProgress({ liability }: { liability: DashboardLiability }) {
       <div className="flex items-center gap-1.5">
         <span
           aria-label="Parameters not configured"
-          className="flex size-3.5 shrink-0 items-center justify-center rounded-full border border-muted-foreground/30 text-[9px] text-muted-foreground/40"
+          className="flex size-3.5 shrink-0 items-center justify-center rounded-full border border-muted-foreground/60 text-[9px] text-muted-foreground"
         >
           i
         </span>
-        <span className="text-xs italic text-muted-foreground/50">
+        <span className="text-xs italic text-muted-foreground">
           {t('dashboard.loanParamsUnconfigured')}
         </span>
       </div>
@@ -98,7 +98,7 @@ function LoanProgress({ liability }: { liability: DashboardLiability }) {
       <span className="shrink-0 text-xs text-muted-foreground">
         {formatPercent(percentPaid, { fractionDigits: 0 })}
         {monthlyPayment != null && (
-          <> · <CurrencyDisplay value={monthlyPayment} />{t('dashboard.perMonthSuffix')}</>
+          <> · <CurrencyDisplay value={monthlyPayment} className="text-foreground" />{t('dashboard.perMonthSuffix')}</>
         )}
       </span>
     </div>
@@ -108,22 +108,26 @@ function LoanProgress({ liability }: { liability: DashboardLiability }) {
 /** A card has no amortisation: what matters is the next statement, when the provider knows it. */
 function CardStatement({ liability }: { liability: DashboardLiability }) {
   const { t } = useTranslation()
-  const { paymentDueAmountEur, paymentDueDate } = liability
+  const { paymentDueAmountEur, paymentDueDate, cardNature } = liability
 
   if (paymentDueAmountEur == null && !paymentDueDate) return null
+  // A due date already behind us is the last statement, already debited: say so, not "due".
+  // Debited on its date: from that day on it is the last statement (as the sync counts it).
+  const settled = cardNature === 'DEFERRED_DEBIT'
+    && paymentDueDate != null && paymentDueDate <= toLocalIsoDate()
 
   return (
     <p className="text-xs text-muted-foreground">
       {paymentDueAmountEur != null && (
         <>
-          {t('dashboard.amountDue')}{' '}
+          {t(settled ? 'dashboard.lastStatement' : 'dashboard.amountDue')}{' '}
           <span className="font-medium text-foreground">
             <CurrencyDisplay value={paymentDueAmountEur} />
           </span>
         </>
       )}
       {paymentDueAmountEur != null && paymentDueDate && ' · '}
-      {paymentDueDate && t('dashboard.dueOn', { date: formatLocalDate(paymentDueDate) })}
+      {paymentDueDate && t(settled ? 'dashboard.debitedOn' : 'dashboard.dueOn', { date: formatLocalDate(paymentDueDate) })}
     </p>
   )
 }

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -6,10 +7,13 @@ import { QUERY_STALE_TIMES } from '@/lib/constants'
 import type { DashboardData } from '@/types/api'
 
 const {
-  holdings, prices, list, updateScpiPosition, updateOwnership, get, accountHistory, importExecute,
-  updateDebtMetadata, create, update, remove,
+  holdings, holdingsBatch, prices, list, updateScpiPosition, updateOwnership, get, accountHistory,
+  importExecute, setVisibility, positions, addTransaction, deleteTransaction, updateTransaction,
+  addSnapshot, updateHolding, deleteHolding, createAccount, updateAccount, deleteAccount,
+  restore, importTRTransactions, updateDebtMetadata, updateRealEstateMetadata, refreshValuation,
 } = vi.hoisted(() => ({
   holdings: vi.fn(),
+  holdingsBatch: vi.fn(),
   prices: vi.fn(),
   list: vi.fn(),
   updateScpiPosition: vi.fn(),
@@ -17,10 +21,22 @@ const {
   get: vi.fn(),
   accountHistory: vi.fn(),
   importExecute: vi.fn(),
+  setVisibility: vi.fn(),
+  positions: vi.fn(),
+  addTransaction: vi.fn(),
+  deleteTransaction: vi.fn(),
+  updateTransaction: vi.fn(),
+  addSnapshot: vi.fn(),
+  updateHolding: vi.fn(),
+  deleteHolding: vi.fn(),
+  createAccount: vi.fn(),
+  updateAccount: vi.fn(),
+  deleteAccount: vi.fn(),
+  restore: vi.fn(),
+  importTRTransactions: vi.fn(),
   updateDebtMetadata: vi.fn(),
-  create: vi.fn(),
-  update: vi.fn(),
-  remove: vi.fn(),
+  updateRealEstateMetadata: vi.fn(),
+  refreshValuation: vi.fn(),
 }))
 
 const { getHistory } = vi.hoisted(() => ({
@@ -35,8 +51,11 @@ const { dashboardGet, dashboardGetPnl, dashboardGetIntraday } = vi.hoisted(() =>
 
 vi.mock('./api', () => ({
   accountsApi: {
-    holdings, prices, list, updateScpiPosition, updateOwnership, get, history: accountHistory,
-    importExecute, updateDebtMetadata, create, update, delete: remove,
+    holdings, holdingsBatch, prices, list, updateScpiPosition, updateOwnership, get, history: accountHistory,
+    importExecute, setVisibility, positions, addTransaction, deleteTransaction, updateTransaction,
+    addSnapshot, updateHolding, deleteHolding, create: createAccount, update: updateAccount,
+    delete: deleteAccount, restore, importTRTransactions, updateDebtMetadata,
+    updateRealEstateMetadata, refreshValuation,
   },
 }))
 
@@ -46,9 +65,12 @@ vi.mock('@/features/dashboard/api', () => ({
 }))
 
 const {
-  useAccount, useAccountHistory, useCreateAccount, useDeleteAccount, useExecuteImport,
-  useHoldingsWithLivePrices, usePortfolio, useUpdateAccount, useUpdateDebtMetadata,
-  useUpdateOwnership, useUpdateScpiPosition,
+  useAccount, useAccountHistory, useAccountPositions, useAccounts, useAddSnapshot, useAddTransaction,
+  useCreateAccount, useDeleteAccount, useDeleteHolding, useDeleteTransaction, useExecuteImport,
+  useHoldingsWithLivePrices, useImportTRTransactions, usePortfolio, useRefreshValuation,
+  useRestoreAccount, useToggleAccountVisibility, useUpdateAccount, useUpdateDebtMetadata,
+  useUpdateHolding, useUpdateOwnership, useUpdateRealEstateMetadata, useUpdateScpiPosition,
+  useUpdateTransaction,
 } = await import('./hooks')
 const { useHistory } = await import('@/features/history/hooks')
 const { useDashboard, usePnl } = await import('@/features/dashboard/hooks')
@@ -72,6 +94,84 @@ describe('useHoldingsWithLivePrices', () => {
     prices.mockReset()
     get.mockReset()
     get.mockResolvedValue({ id: 42, name: 'CTO', type: 'COMPTE_TITRES' })
+  })
+
+  it('never quotes a non-crypto ISIN line through its ticker (#706)', async () => {
+    holdings.mockResolvedValue([
+    {
+      ticker: 'MULYF',
+      isin: 'LU1829219390',
+      name: 'Amundi Euro Stoxx Banks',
+      quantity: 80,
+      averageBuyIn: 3.81,
+      currentPrice: 4.41,
+      quoteCurrency: 'EUR',
+      currentValueEur: 352.8,
+      costBasisEur: 304.8,
+      pnlEur: 48,
+      pnlPercent: 15.75,
+      priceUpdatedAt: '2026-01-14T08:00:00Z',
+      priceAsOf: null,
+      priceStale: false,
+    },
+    {
+      ticker: 'AAPL',
+      name: 'Apple',
+      quantity: 1,
+      averageBuyIn: 180,
+      currentPrice: 200,
+      quoteCurrency: 'EUR',
+      currentValueEur: 200,
+      costBasisEur: 180,
+      pnlEur: 20,
+      pnlPercent: 11.11,
+      priceUpdatedAt: '2026-01-14T08:00:00Z',
+      priceAsOf: null,
+      priceStale: false,
+    },
+    ])
+    prices.mockResolvedValue({ MULYF: 99, AAPL: 210 })
+
+    const { result } = renderHook(() => useHoldingsWithLivePrices(42), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(prices).toHaveBeenCalledWith(['AAPL'])
+    expect(result.current.data?.find(h => h.ticker === 'MULYF')).toMatchObject({
+      currentPrice: 4.41,
+      currentValueEur: 352.8,
+      pnlEur: 48,
+    })
+    expect(result.current.data?.find(h => h.ticker === 'AAPL')?.currentPrice).toBe(210)
+  })
+
+  it('sends no /prices request when every line has an ISIN', async () => {
+    holdings.mockResolvedValue([{
+      ticker: 'MULYF',
+      isin: 'LU1829219390',
+      name: 'Amundi Euro Stoxx Banks',
+      quantity: 80,
+      averageBuyIn: 3.81,
+      currentPrice: 4.41,
+      quoteCurrency: 'EUR',
+      currentValueEur: 352.8,
+      costBasisEur: 304.8,
+      pnlEur: 48,
+      pnlPercent: 15.75,
+      priceUpdatedAt: '2026-01-14T08:00:00Z',
+      priceAsOf: null,
+      priceStale: false,
+    }])
+    prices.mockResolvedValue({ MULYF: 99 })
+
+    const { result } = renderHook(() => useHoldingsWithLivePrices(42), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(prices).not.toHaveBeenCalled()
+    expect(result.current.data?.[0].currentValueEur).toBe(352.8)
   })
 
   it('keeps the backend crypto-only valuation of a token sharing a stock symbol', async () => {
@@ -318,6 +418,7 @@ describe('useHoldingsWithLivePrices price polling', () => {
 describe('usePortfolio', () => {
   beforeEach(() => {
     holdings.mockReset()
+    holdingsBatch.mockReset()
     prices.mockReset()
     list.mockReset()
     getHistory.mockReset()
@@ -350,50 +451,108 @@ describe('usePortfolio', () => {
       pnlPercent: 0,
       priceUpdatedAt: '2026-10-31T08:00:00Z',
     })
-    holdings.mockImplementation(async (id: number) => id === wallet.id
-      ? [line('RealToken', 1, 10)]
-      : [line('Regency Centers', 55, 2)])
+    holdingsBatch.mockResolvedValue({
+      [brokerage.id]: [line('Regency Centers', 55, 2)],
+      [wallet.id]: [line('RealToken', 1, 10)],
+    })
     prices.mockResolvedValue({ REG: 60 })
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(holdingsBatch).toHaveBeenCalledTimes(1)
+    expect(holdingsBatch).toHaveBeenCalledWith([brokerage.id, wallet.id])
+    expect(holdings).not.toHaveBeenCalled()
     const byAccount = (id: number) => result.current.data?.find(l => l.accountId === id)
     expect(byAccount(brokerage.id)).toMatchObject({ valueEur: 120, pnlEur: 10 })
     expect(byAccount(wallet.id)).toMatchObject({ valueEur: 10, costBasisEur: 10, pnlEur: 0 })
   })
 
+  it('never quotes a non-crypto ISIN line through its ticker (#706)', async () => {
+    list.mockResolvedValue([brokerage])
+    holdingsBatch.mockResolvedValue({
+      [brokerage.id]: [
+        {
+          ticker: 'MULYF',
+          isin: 'LU1829219390',
+          name: 'Amundi Euro Stoxx Banks',
+          quantity: 80,
+          averageBuyIn: 3.81,
+          currentPrice: 4.41,
+          quoteCurrency: 'EUR',
+          currentValueEur: 352.8,
+          costBasisEur: 304.8,
+          pnlEur: 48,
+          pnlPercent: 15.75,
+          priceUpdatedAt: '2026-01-14T08:00:00Z',
+          priceAsOf: null,
+          priceStale: false,
+        },
+        {
+          ticker: 'AAPL',
+          name: 'Apple',
+          quantity: 1,
+          averageBuyIn: 180,
+          currentPrice: 200,
+          quoteCurrency: 'EUR',
+          currentValueEur: 200,
+          costBasisEur: 180,
+          pnlEur: 20,
+          pnlPercent: 11.11,
+          priceUpdatedAt: '2026-01-14T08:00:00Z',
+          priceAsOf: null,
+          priceStale: false,
+        },
+      ],
+    })
+    prices.mockResolvedValue({ MULYF: 99, AAPL: 210 })
+
+    const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(holdingsBatch).toHaveBeenCalledWith([brokerage.id])
+    expect(holdings).not.toHaveBeenCalled()
+    expect(prices).toHaveBeenCalledWith(['AAPL'])
+    expect(result.current.data?.find(l => l.ticker === 'MULYF')).toMatchObject({
+      valueEur: 352.8,
+      pnlEur: 48,
+    })
+    expect(result.current.data?.find(l => l.ticker === 'AAPL')?.valueEur).toBe(210)
+  })
+
   it('exposes the holding ISIN on portfolio lines and null when absent', async () => {
     list.mockResolvedValue([brokerage])
-    holdings.mockResolvedValue([
-      {
-        ticker: 'MULYF',
-        isin: 'LU1829219390',
-        name: 'Amundi Euro Stoxx Banks',
-        quantity: 80,
-        averageBuyIn: 3.81,
-        currentPrice: 4.41,
-        quoteCurrency: 'EUR',
-        currentValueEur: 352.8,
-        costBasisEur: 304.8,
-        pnlEur: 48,
-        pnlPercent: 15.75,
-        priceUpdatedAt: '2026-01-14T08:00:00Z',
-      },
-      {
-        ticker: 'AAPL',
-        name: 'Apple',
-        quantity: 1,
-        averageBuyIn: 180,
-        currentPrice: 200,
-        quoteCurrency: 'EUR',
-        currentValueEur: 200,
-        costBasisEur: 180,
-        pnlEur: 20,
-        pnlPercent: 11.11,
-        priceUpdatedAt: '2026-01-14T08:00:00Z',
-      },
-    ])
+    holdingsBatch.mockResolvedValue({
+      [brokerage.id]: [
+        {
+          ticker: 'MULYF',
+          isin: 'LU1829219390',
+          name: 'Amundi Euro Stoxx Banks',
+          quantity: 80,
+          averageBuyIn: 3.81,
+          currentPrice: 4.41,
+          quoteCurrency: 'EUR',
+          currentValueEur: 352.8,
+          costBasisEur: 304.8,
+          pnlEur: 48,
+          pnlPercent: 15.75,
+          priceUpdatedAt: '2026-01-14T08:00:00Z',
+        },
+        {
+          ticker: 'AAPL',
+          name: 'Apple',
+          quantity: 1,
+          averageBuyIn: 180,
+          currentPrice: 200,
+          quoteCurrency: 'EUR',
+          currentValueEur: 200,
+          costBasisEur: 180,
+          pnlEur: 20,
+          pnlPercent: 11.11,
+          priceUpdatedAt: '2026-01-14T08:00:00Z',
+        },
+      ],
+    })
     prices.mockResolvedValue({})
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -405,7 +564,7 @@ describe('usePortfolio', () => {
 
   it('fails the query when an account\'s holdings cannot be loaded', async () => {
     list.mockResolvedValue([brokerage])
-    holdings.mockRejectedValue(new Error('boom'))
+    holdingsBatch.mockRejectedValue(new Error('boom'))
     prices.mockResolvedValue({})
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -416,21 +575,23 @@ describe('usePortfolio', () => {
 
   it('keeps backend values when only the live-price call fails', async () => {
     list.mockResolvedValue([brokerage])
-    holdings.mockResolvedValue([
-      {
-        ticker: 'AAA',
-        name: 'Fund',
-        quantity: 1,
-        averageBuyIn: 10,
-        currentPrice: 12,
-        quoteCurrency: 'EUR',
-        currentValueEur: 12,
-        costBasisEur: 10,
-        pnlEur: 2,
-        pnlPercent: 20,
-        priceUpdatedAt: '2026-07-20T08:00:00Z',
-      },
-    ])
+    holdingsBatch.mockResolvedValue({
+      [brokerage.id]: [
+        {
+          ticker: 'AAA',
+          name: 'Fund',
+          quantity: 1,
+          averageBuyIn: 10,
+          currentPrice: 12,
+          quoteCurrency: 'EUR',
+          currentValueEur: 12,
+          costBasisEur: 10,
+          pnlEur: 2,
+          pnlPercent: 20,
+          priceUpdatedAt: '2026-07-20T08:00:00Z',
+        },
+      ],
+    })
     prices.mockRejectedValue(new Error('price provider down'))
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -447,21 +608,23 @@ describe('usePortfolio', () => {
       color: '#000',
       currentBalanceEur: 950,
     }])
-    holdings.mockResolvedValue([{
-      ticker: 'EURO-FUND',
-      name: 'PER euro fund',
-      quantity: 10,
-      averageBuyIn: null,
-      currentPrice: 95,
-      quoteCurrency: 'EUR',
-      currentValueEur: 950,
-      costBasisEur: null,
-      pnlEur: null,
-      pnlPercent: null,
-      priceUpdatedAt: '2026-08-19T08:00:00Z',
-      priceAsOf: '2026-08-18',
-      priceStale: true,
-    }])
+    holdingsBatch.mockResolvedValue({
+      8: [{
+        ticker: 'EURO-FUND',
+        name: 'PER euro fund',
+        quantity: 10,
+        averageBuyIn: null,
+        currentPrice: 95,
+        quoteCurrency: 'EUR',
+        currentValueEur: 950,
+        costBasisEur: null,
+        pnlEur: null,
+        pnlPercent: null,
+        priceUpdatedAt: '2026-08-19T08:00:00Z',
+        priceAsOf: '2026-08-18',
+        priceStale: true,
+      }],
+    })
     prices.mockResolvedValue({})
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -484,21 +647,23 @@ describe('usePortfolio', () => {
       color: '#000',
       currentBalanceEur: 950,
     }])
-    holdings.mockResolvedValue([{
-      ticker: 'EURO-FUND',
-      name: 'PER euro fund',
-      quantity: 10,
-      averageBuyIn: null,
-      currentPrice: 95,
-      quoteCurrency: 'USD',
-      currentValueEur: 950,
-      costBasisEur: 800,
-      pnlEur: 150,
-      pnlPercent: 18.75,
-      priceUpdatedAt: '2026-08-19T08:00:00Z',
-      priceAsOf: '2026-08-18',
-      priceStale: true,
-    }])
+    holdingsBatch.mockResolvedValue({
+      9: [{
+        ticker: 'EURO-FUND',
+        name: 'PER euro fund',
+        quantity: 10,
+        averageBuyIn: null,
+        currentPrice: 95,
+        quoteCurrency: 'USD',
+        currentValueEur: 950,
+        costBasisEur: 800,
+        pnlEur: 150,
+        pnlPercent: 18.75,
+        priceUpdatedAt: '2026-08-19T08:00:00Z',
+        priceAsOf: '2026-08-18',
+        priceStale: true,
+      }],
+    })
     prices.mockResolvedValue({ 'EURO-FUND': 110 })
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -524,7 +689,7 @@ describe('usePortfolio', () => {
       { id: 15, name: 'AV CORUM', type: 'ASSURANCE_VIE', provider: 'CORUM', isManual: false, color: '#000', currentBalanceEur: 500, cashBalance: 300 },
       { id: 12, name: 'AV manual', type: 'ASSURANCE_VIE', provider: null, isManual: true, color: '#000', currentBalanceEur: 500, cashBalance: 300 },
     ])
-    holdings.mockResolvedValue([])
+    holdingsBatch.mockResolvedValue({})
     prices.mockResolvedValue({})
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -549,23 +714,25 @@ describe('usePortfolio', () => {
       },
       { id: 6, name: 'Checking', type: 'CHECKING', color: '#000', currentBalanceEur: 1500 },
     ])
-    holdings.mockResolvedValue([
-      {
-        ticker: 'UC-1',
-        name: 'Unit-linked fund',
-        quantity: 6,
-        averageBuyIn: null,
-        currentPrice: 100,
-        quoteCurrency: 'EUR',
-        currentValueEur: 600,
-        costBasisEur: null,
-        pnlEur: null,
-        pnlPercent: null,
-        priceUpdatedAt: '2026-08-19T08:00:00Z',
-        priceAsOf: null,
-        priceStale: false,
-      },
-    ])
+    holdingsBatch.mockResolvedValue({
+      5: [
+        {
+          ticker: 'UC-1',
+          name: 'Unit-linked fund',
+          quantity: 6,
+          averageBuyIn: null,
+          currentPrice: 100,
+          quoteCurrency: 'EUR',
+          currentValueEur: 600,
+          costBasisEur: null,
+          pnlEur: null,
+          pnlPercent: null,
+          priceUpdatedAt: '2026-08-19T08:00:00Z',
+          priceAsOf: null,
+          priceStale: false,
+        },
+      ],
+    })
     prices.mockResolvedValue({})
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
@@ -607,7 +774,7 @@ describe('usePortfolio', () => {
       currentBalanceEur: 350,
       cashBalance: 350,
     }])
-    holdings.mockResolvedValue([])
+    holdingsBatch.mockResolvedValue({ 7: [] })
 
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
 
@@ -627,6 +794,7 @@ describe('usePortfolio', () => {
     const { result } = renderHook(() => usePortfolio(), { wrapper: makeWrapper() })
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(holdingsBatch).not.toHaveBeenCalled()
     expect(result.current.data).toEqual([
       expect.objectContaining({ id: 'cash-aggregated', accountName: 'Checking', valueEur: 1500 }),
     ])
@@ -662,19 +830,21 @@ describe('usePortfolio', () => {
     vi.useFakeTimers()
     let livePrice = 10
     list.mockResolvedValue([brokerage])
-    holdings.mockResolvedValue([{
-      ticker: 'AAA',
-      name: 'Fund',
-      quantity: 1,
-      averageBuyIn: 10,
-      currentPrice: 10,
-      quoteCurrency: 'EUR',
-      currentValueEur: 10,
-      costBasisEur: 10,
-      pnlEur: 0,
-      pnlPercent: 0,
-      priceUpdatedAt: '2026-08-19T08:00:00Z',
-    }])
+    holdingsBatch.mockResolvedValue({
+      [brokerage.id]: [{
+        ticker: 'AAA',
+        name: 'Fund',
+        quantity: 1,
+        averageBuyIn: 10,
+        currentPrice: 10,
+        quoteCurrency: 'EUR',
+        currentValueEur: 10,
+        costBasisEur: 10,
+        pnlEur: 0,
+        pnlPercent: 0,
+        priceUpdatedAt: '2026-08-19T08:00:00Z',
+      }],
+    })
     prices.mockImplementation(async () => ({ AAA: livePrice }))
     dashboardGet.mockImplementation(async () => ({
       totalNetWorth: livePrice,
@@ -741,18 +911,108 @@ describe('usePortfolio', () => {
     expect(result.current.unrelatedHistory.data?.[0].total).toBe(1)
     expect(result.current.unrelatedDashboardPnl.data?.total).toBe(1)
     expect(list).toHaveBeenCalledTimes(2)
-    expect(holdings).toHaveBeenCalledTimes(2)
+    expect(holdingsBatch).toHaveBeenCalledTimes(2)
     expect(prices).toHaveBeenCalledTimes(2)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(QUERY_STALE_TIMES.accountDetail)
     })
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(3))
-    expect(holdings).toHaveBeenCalledTimes(3)
+    expect(holdingsBatch).toHaveBeenCalledTimes(3)
     expect(prices).toHaveBeenCalledTimes(3)
     expect(dashboardGet).toHaveBeenCalledTimes(2)
     expect(getHistory).toHaveBeenCalledTimes(3)
     expect(dashboardGetPnl).toHaveBeenCalledTimes(3)
+  })
+
+  it('shares the accounts cache with useAccounts so mounting both calls accountsApi.list once', async () => {
+    list.mockResolvedValue([
+      { id: 2, name: 'Checking', type: 'CHECKING', color: '#000', currentBalanceEur: 500 },
+    ])
+
+    const { result } = renderHook(() => ({
+      accounts: useAccounts(),
+      portfolio: usePortfolio(),
+    }), { wrapper: makeWrapper() })
+
+    await waitFor(() => {
+      expect(result.current.accounts.isSuccess).toBe(true)
+      expect(result.current.portfolio.isSuccess).toBe(true)
+    })
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useHistory and usePnl range placeholderData', () => {
+  beforeEach(() => {
+    getHistory.mockReset()
+    dashboardGetPnl.mockReset()
+  })
+
+  it('keeps previous data across range changes for the same accounts, but not across different accounts or split modes', async () => {
+    let resolveHistoryAll!: (rows: { date: string; total: number }[]) => void
+    let resolveHistorySplit!: (rows: { date: string; total: number }[]) => void
+    let resolveHistoryOther!: (rows: { date: string; total: number }[]) => void
+    getHistory
+      .mockResolvedValueOnce([{ date: '2026-06-01', total: 1000 }])
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveHistoryAll = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveHistorySplit = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveHistoryOther = resolve }))
+
+    let resolvePnl3M!: (value: { total: number; invested: number; pnl: number; pnlPercent: number; valueAtFrom: number; rangePnl: number; rangePnlPercent: number }) => void
+    let resolvePnlOther!: (value: { total: number; invested: number; pnl: number; pnlPercent: number; valueAtFrom: number; rangePnl: number; rangePnlPercent: number }) => void
+    dashboardGetPnl
+      .mockResolvedValueOnce({ total: 1000, invested: 800, pnl: 200, pnlPercent: 25, valueAtFrom: 900, rangePnl: 100, rangePnlPercent: 11.1 })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePnl3M = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePnlOther = resolve }))
+
+    const { result, rerender } = renderHook(
+      ({ ids, months, split, from }: { ids: number[]; months: number; split: boolean; from: string }) => ({
+        history: useHistory(ids, months, split),
+        pnl: usePnl(ids, from),
+      }),
+      {
+        initialProps: { ids: [1, 2], months: 12, split: false, from: '2025-06-01' },
+        wrapper: makeWrapper(),
+      },
+    )
+
+    await waitFor(() => {
+      expect(result.current.history.data?.[0].total).toBe(1000)
+      expect(result.current.pnl.data?.rangePnl).toBe(100)
+    })
+
+    // Same accountIds & split, different range -> preserves previous data while refetching
+    rerender({ ids: [1, 2], months: 1200, split: false, from: '2026-03-01' })
+    expect(result.current.history.data?.[0].total).toBe(1000)
+    expect(result.current.pnl.data?.rangePnl).toBe(100)
+
+    await act(async () => {
+      resolveHistoryAll([{ date: '2024-01-01', total: 800 }])
+      resolvePnl3M({ total: 1000, invested: 800, pnl: 200, pnlPercent: 25, valueAtFrom: 950, rangePnl: 50, rangePnlPercent: 5.3 })
+    })
+    await waitFor(() => {
+      expect(result.current.history.data?.[0].total).toBe(800)
+      expect(result.current.pnl.data?.rangePnl).toBe(50)
+    })
+
+    // Different split mode -> does NOT bleed previous split mode's series
+    rerender({ ids: [1, 2], months: 1200, split: true, from: '2026-03-01' })
+    expect(result.current.history.data).toBeUndefined()
+    await act(async () => {
+      resolveHistorySplit([{ date: '2024-01-01', total: 800 }])
+    })
+    await waitFor(() => expect(result.current.history.data?.[0].total).toBe(800))
+
+    // Different accountIds -> does NOT bleed previous account's data
+    rerender({ ids: [99], months: 1200, split: true, from: '2026-03-01' })
+    expect(result.current.history.data).toBeUndefined()
+    expect(result.current.pnl.data).toBeUndefined()
+
+    await act(async () => {
+      resolveHistoryOther([{ date: '2026-06-01', total: 42 }])
+      resolvePnlOther({ total: 42, invested: 40, pnl: 2, pnlPercent: 5, valueAtFrom: 41, rangePnl: 1, rangePnlPercent: 2.4 })
+    })
   })
 })
 
@@ -761,7 +1021,7 @@ describe('useUpdateScpiPosition', () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const keys = [
       ['accounts'], ['accounts', 42], ['real-estate', 'summary'],
-      ['dashboard'], ['analysis', 'wealth-pyramid'], ['dividends', 'upcoming', 60],
+      ['dashboard'], ['analysis', 'wealth-pyramid'], ['goals'], ['dividends', 'upcoming', 60],
       ['accounts', 42, 'history'], ['history', [42], 12, true],
       ['pnl', [42]], ['pnl', [13, 42], '2026-10-01'], ['net-worth-intraday', [42]],
     ]
@@ -798,6 +1058,10 @@ describe('useUpdateOwnership', () => {
       ['real-estate', 'summary'],
       ['dashboard'],
       ['history', [42], 12, true],
+      ['pnl', [42]],
+      ['net-worth-intraday', [42]],
+      ['analysis', 'pyramid'],
+      ['goals'],
     ]
     const unrelatedKeys = [['loan-summary', 99]]
     keys.forEach(key => client.setQueryData(key, { previous: true }))
@@ -820,82 +1084,26 @@ describe('useUpdateOwnership', () => {
   })
 })
 
-describe('useUpdateDebtMetadata', () => {
-  it('invalidates the real-estate summary so a newly linked loan moves the net value', async () => {
+describe('useToggleAccountVisibility', () => {
+  it('refreshes the budget queries, whose categorization queue leaves hidden accounts out', async () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-    const keys = [
-      ['accounts', 42],
-      ['loan-summary', 42],
-      ['dashboard'],
-      ['real-estate', 'summary'],
-    ]
-    const unrelatedKeys = [['accounts', 99]]
+    const keys = [['accounts'], ['dashboard'], ['history'], ['goals'], ['budget', 'uncategorized'], ['budget', 'summary']]
+    const unrelatedKeys = [['connectedApps']]
     keys.forEach(key => client.setQueryData(key, { previous: true }))
     unrelatedKeys.forEach(key => client.setQueryData(key, { previous: true }))
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
-    updateDebtMetadata.mockResolvedValue({})
-    const { result } = renderHook(() => useUpdateDebtMetadata(), { wrapper })
-    const data = { linkedAccountId: 8, borrowedAmount: 200000 }
-    await act(() => result.current.mutateAsync({ id: 42, data }))
+    setVisibility.mockResolvedValue({ id: 42, hidden: true })
+    const { result } = renderHook(() => useToggleAccountVisibility(), { wrapper })
+    await act(() => result.current.mutateAsync({ id: 42, hidden: true }))
 
-    expect(updateDebtMetadata).toHaveBeenCalledWith(42, data)
+    expect(setVisibility).toHaveBeenCalledWith(42, true)
     for (const key of keys) {
       expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
     }
     for (const key of unrelatedKeys) {
       expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
-    }
-  })
-})
-
-describe('account mutations refresh the property roll-up', () => {
-  function setup() {
-    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-    const keys = [['real-estate', 'summary']]
-    keys.forEach(key => client.setQueryData(key, { previous: true }))
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    )
-    return { client, keys, wrapper }
-  }
-
-  it('invalidates it when a property is created', async () => {
-    const { client, keys, wrapper } = setup()
-    create.mockResolvedValue({ id: 8, type: 'REAL_ESTATE' })
-    const { result } = renderHook(() => useCreateAccount(), { wrapper })
-    await act(() => result.current.mutateAsync({
-      name: 'Maison', type: 'REAL_ESTATE', currency: 'EUR', isManual: true,
-    }))
-
-    for (const key of keys) {
-      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
-    }
-  })
-
-  it('invalidates it when a property is renamed', async () => {
-    const { client, keys, wrapper } = setup()
-    update.mockResolvedValue({ id: 8, type: 'REAL_ESTATE' })
-    const { result } = renderHook(() => useUpdateAccount(), { wrapper })
-    await act(() => result.current.mutateAsync({
-      id: 8,
-      data: { name: 'Maison de campagne', type: 'REAL_ESTATE', currency: 'EUR', isManual: true },
-    }))
-
-    for (const key of keys) {
-      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
-    }
-  })
-
-  it('invalidates it when a property or loan is deleted', async () => {
-    const { client, keys, wrapper } = setup()
-    remove.mockResolvedValue(undefined)
-    const { result } = renderHook(() => useDeleteAccount(), { wrapper })
-    await act(() => result.current.mutateAsync(8))
-
-    for (const key of keys) {
-      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
     }
   })
 })
@@ -913,8 +1121,14 @@ describe('useExecuteImport', () => {
       ['budget'],
       ['budget', 'summary'],
       ['dashboard'],
+      ['history', [42], 12, false],
+      ['pnl', [42]],
+      ['net-worth-intraday', [42]],
+      ['analysis', 'pyramid'],
+      ['goals'],
+      ['dividends', 'upcoming', 60],
     ]
-    const unrelatedKeys = [['goals']]
+    const unrelatedKeys = [['connectedApps']]
     keys.forEach(key => client.setQueryData(key, { previous: true }))
     unrelatedKeys.forEach(key => client.setQueryData(key, { previous: true }))
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -942,5 +1156,177 @@ describe('useExecuteImport', () => {
     for (const key of unrelatedKeys) {
       expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
     }
+  })
+})
+
+describe('account write cache invalidation', () => {
+  type Wrapper = ({ children }: { children: ReactNode }) => ReactNode
+
+  async function assertInvalidates(
+    expected: readonly QueryKey[],
+    unrelated: readonly QueryKey[],
+    run: (wrapper: Wrapper) => Promise<void>,
+  ) {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    expected.forEach(key => client.setQueryData(key, { previous: true }))
+    unrelated.forEach(key => client.setQueryData(key, { previous: true }))
+    const wrapper: Wrapper = ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    await run(wrapper)
+    for (const key of expected) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
+    }
+    for (const key of unrelated) {
+      expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
+    }
+  }
+
+  const valueKeys: readonly QueryKey[] = [
+    ['accounts'], ['accounts', 'portfolio'], ['accounts', 42], ['accounts', 42, 'history'],
+    ['dashboard', '1Y'], ['history', [42], 12, false], ['pnl', [42]], ['net-worth-intraday', [42]],
+    ['analysis', 'pyramid'], ['goals'],
+  ]
+  const holdingKeys: readonly QueryKey[] = [...valueKeys, ['accounts', 42, 'holdings'], ['dividends', 'upcoming', 60]]
+  const txKeys: readonly QueryKey[] = [...holdingKeys, ['accounts', 42, 'transactions'], ['accounts', 42, 'realized-pnl'], ['budget', 'cashflow', 'month', 'now']]
+  const lifecycleKeys: readonly QueryKey[] = [...txKeys, ['accounts', 'deleted'], ['real-estate', 'summary'], ['scpi-funds'], ['peer-loans', 'open'], ['peer-loans', 'overview']]
+  const createKeys: readonly QueryKey[] = [...valueKeys, ['real-estate', 'summary'], ['peer-loans', 'open'], ['peer-loans', 'overview']]
+  const updateKeys: readonly QueryKey[] = [...createKeys, ['peer-loan', 42]]
+  const realEstateKeys: readonly QueryKey[] = [...valueKeys, ['real-estate', 'summary'], ['real-estate', 42, 'valuations']]
+  const debtKeys: readonly QueryKey[] = [...valueKeys, ['real-estate', 'summary'], ['loan-summary', 42]]
+  const sampleTx = { date: '2026-05-10', description: 'Coffee', amount: -4.5, txType: 'WITHDRAWAL' as const }
+  const sampleAccount = { name: 'Checking', type: 'CHECKING' as const, currency: 'EUR', isManual: true, color: '#000' }
+
+  it.each<[string, () => void, (wrapper: Wrapper) => Promise<void>]>([
+    ['add transaction', () => { addTransaction.mockResolvedValue({ id: 1 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useAddTransaction(42), { wrapper })
+      await act(() => result.current.mutateAsync(sampleTx))
+    }],
+    ['update transaction', () => { updateTransaction.mockResolvedValue({ id: 1 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useUpdateTransaction(42), { wrapper })
+      await act(() => result.current.mutateAsync({ txId: 1, data: sampleTx }))
+    }],
+    ['delete transaction', () => { deleteTransaction.mockResolvedValue(undefined) }, async (wrapper) => {
+      const { result } = renderHook(() => useDeleteTransaction(42), { wrapper })
+      await act(() => result.current.mutateAsync(1))
+    }],
+    ['import TR transactions', () => { importTRTransactions.mockResolvedValue({ inserted: 3, skipped: 0 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useImportTRTransactions(42), { wrapper })
+      await act(() => result.current.mutateAsync(new File(['a,b'], 'tr.csv', { type: 'text/csv' })))
+    }],
+  ])('invalidates all transaction-dependent views on %s', async (_label, setup, run) => {
+    setup()
+    await assertInvalidates(txKeys, [['connectedApps']], run)
+  })
+
+  it('invalidates all balance-dependent views after recording a snapshot', async () => {
+    addSnapshot.mockResolvedValue({ id: 1, date: '2026-04-30', balance: 1500 })
+    await assertInvalidates(valueKeys, [['budget', 'categories'], ['connectedApps']], async (wrapper) => {
+      const { result } = renderHook(() => useAddSnapshot(), { wrapper })
+      await act(() => result.current.mutateAsync({ id: 42, balance: 1500, date: '2026-04-30' }))
+    })
+  })
+
+  it.each<[string, () => void, (wrapper: Wrapper) => Promise<void>]>([
+    ['update holding', () => { updateHolding.mockResolvedValue({}) }, async (wrapper) => {
+      const { result } = renderHook(() => useUpdateHolding(42), { wrapper })
+      await act(() => result.current.mutateAsync({ ticker: 'IWDA.AS', data: { quantity: 10, averageBuyIn: 80 } }))
+    }],
+    ['delete holding', () => { deleteHolding.mockResolvedValue(undefined) }, async (wrapper) => {
+      const { result } = renderHook(() => useDeleteHolding(42), { wrapper })
+      await act(() => result.current.mutateAsync('IWDA.AS'))
+    }],
+  ])('invalidates all holding-dependent views on %s', async (_label, setup, run) => {
+    setup()
+    await assertInvalidates(holdingKeys, [['budget', 'categories'], ['connectedApps']], run)
+  })
+
+  it.each<[string, () => void, (wrapper: Wrapper) => Promise<void>]>([
+    ['delete account', () => { deleteAccount.mockResolvedValue(undefined) }, async (wrapper) => {
+      const { result } = renderHook(() => useDeleteAccount(), { wrapper })
+      await act(() => result.current.mutateAsync(42))
+    }],
+    ['restore account', () => { restore.mockResolvedValue({ id: 42 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useRestoreAccount(), { wrapper })
+      await act(() => result.current.mutateAsync(42))
+    }],
+  ])('invalidates all account lifecycle views on %s', async (_label, setup, run) => {
+    setup()
+    await assertInvalidates(lifecycleKeys, [['connectedApps']], run)
+  })
+
+  it.each<[string, readonly QueryKey[], readonly QueryKey[], () => void, (wrapper: Wrapper) => Promise<void>]>([
+    ['create account', createKeys, [['connectedApps']], () => { createAccount.mockResolvedValue({ id: 42 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useCreateAccount(), { wrapper })
+      await act(() => result.current.mutateAsync(sampleAccount))
+    }],
+    ['update account', updateKeys, [['connectedApps']], () => { updateAccount.mockResolvedValue({ id: 42 }) }, async (wrapper) => {
+      const { result } = renderHook(() => useUpdateAccount(), { wrapper })
+      await act(() => result.current.mutateAsync({ id: 42, data: sampleAccount }))
+    }],
+    ['update debt metadata', debtKeys, [['loan-summary', 99], ['connectedApps']], () => { updateDebtMetadata.mockResolvedValue({}) }, async (wrapper) => {
+      const { result } = renderHook(() => useUpdateDebtMetadata(), { wrapper })
+      await act(() => result.current.mutateAsync({ id: 42, data: { borrowedAmount: 200000 } }))
+    }],
+    ['update real estate metadata', realEstateKeys, [['connectedApps']], () => { updateRealEstateMetadata.mockResolvedValue({}) }, async (wrapper) => {
+      const { result } = renderHook(() => useUpdateRealEstateMetadata(), { wrapper })
+      await act(() => result.current.mutateAsync({ id: 42, data: { purchasePrice: 300000 } }))
+    }],
+    ['refresh valuation', realEstateKeys, [['connectedApps']], () => { refreshValuation.mockResolvedValue({}) }, async (wrapper) => {
+      const { result } = renderHook(() => useRefreshValuation(), { wrapper })
+      await act(() => result.current.mutateAsync(42))
+    }],
+  ])('invalidates dependent views on %s', async (_label, keys, unrelated, setup, run) => {
+    setup()
+    await assertInvalidates(keys, unrelated, run)
+  })
+})
+
+describe('account query enable guards', () => {
+  beforeEach(() => {
+    positions.mockReset()
+    holdings.mockReset()
+    get.mockReset()
+  })
+
+  it.each([Number.NaN, 0, -5])('does not fetch positions when account id is invalid (%s)', async (invalidId) => {
+    positions.mockResolvedValue([])
+    renderHook(() => useAccountPositions(invalidId), { wrapper: makeWrapper() })
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(positions).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch positions when disabled for non-holding accounts, and fetches when enabled with a valid id', async () => {
+    positions.mockResolvedValue([])
+    const wrapper = makeWrapper()
+    const { rerender } = renderHook(
+      ({ id, enabled }) => useAccountPositions(id, enabled),
+      { wrapper, initialProps: { id: 42, enabled: false } },
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(positions).not.toHaveBeenCalled()
+
+    rerender({ id: 42, enabled: true })
+    await waitFor(() => expect(positions).toHaveBeenCalledWith(42))
+  })
+
+  it('does not fetch or poll holdings when disabled for non-holding accounts', async () => {
+    vi.useFakeTimers()
+    holdings.mockResolvedValue([])
+    get.mockResolvedValue({ id: 42, name: 'Checking', type: 'CHECKING' })
+
+    renderHook(() => useHoldingsWithLivePrices(42, false), { wrapper: makeWrapper() })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUERY_STALE_TIMES.accountDetail * 3)
+    })
+    expect(holdings).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
   })
 })

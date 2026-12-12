@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use super::decimal::{HALF_UP, set_scale};
 use super::model::{Account, NewTransaction, Transaction};
+use super::sidecar_import::is_sidecar_key;
 use super::sync_values::{java_is_blank, java_trim};
 use super::transactions;
 use crate::db::{AsDbHandle, DbExec, DbHandle};
@@ -160,8 +161,10 @@ struct Fingerprint {
 }
 
 /// The rows of fetched not stored yet. A stable bank id plus content matches one stored row
-/// one-for-one; the rest overlaps by content only with rows that carry no stable id (legacy and
-/// sidecar rows), each stored row consuming at most one incoming row.
+/// one-for-one; then the same stable id, date and amount when one description extends the other
+/// (see [`re_describes`]); the rest overlaps by content only with rows that carry no stable id
+/// (legacy and sidecar rows, and positional references, see [`is_positional_reference`]), each
+/// stored row consuming at most one incoming row.
 async fn select_new<'e>(
     db: impl DbExec<'e>,
     account: &Account,
@@ -190,6 +193,8 @@ fn select_against(
     let mut consumed_existing = vec![false; existing.len()];
     let mut consumed_fetched = vec![false; fetched.len()];
     let mut by_stable: HashMap<(String, Fingerprint), VecDeque<usize>> = HashMap::new();
+    let mut by_stable_date_amount: HashMap<(String, NaiveDate, String), Vec<(usize, String)>> =
+        HashMap::new();
     let mut by_fingerprint: HashMap<Fingerprint, VecDeque<usize>> = HashMap::new();
     let mut overlap_by_fingerprint: HashMap<Fingerprint, VecDeque<usize>> = HashMap::new();
 
@@ -212,6 +217,10 @@ fn select_against(
                 .entry((id.clone(), fingerprint.clone()))
                 .or_default()
                 .push_back(index);
+            by_stable_date_amount
+                .entry((id.clone(), fingerprint.date, fingerprint.amount.clone()))
+                .or_default()
+                .push((index, fingerprint.description.clone()));
         }
         by_fingerprint
             .entry(fingerprint.clone())
@@ -246,15 +255,45 @@ fn select_against(
         if consumed_fetched[index] {
             continue;
         }
+        let Some(external_id) = clean_external_id(data.external_id.as_deref()) else {
+            continue;
+        };
         let (Some(date), Some(amount)) = (data.date, data.amount) else {
             continue;
         };
         let fingerprint = content_fingerprint(date, amount, data.description.as_deref());
-        let candidates = if clean_external_id(data.external_id.as_deref()).is_none() {
-            by_fingerprint.get_mut(&fingerprint)
-        } else {
-            overlap_by_fingerprint.get_mut(&fingerprint)
+        let incoming = fingerprint.description;
+        let key = (
+            bounded_external_transaction_id(external_id),
+            fingerprint.date,
+            fingerprint.amount,
+        );
+        let stored = by_stable_date_amount.get(&key).and_then(|candidates| {
+            candidates.iter().find(|(stored, description)| {
+                !consumed_existing[*stored] && re_describes(description, &incoming)
+            })
+        });
+        if let Some(&(stored, _)) = stored {
+            consumed_existing[stored] = true;
+            consumed_fetched[index] = true;
+        }
+    }
+
+    for (index, data) in fetched.iter().enumerate() {
+        if consumed_fetched[index] {
+            continue;
+        }
+        let (Some(date), Some(amount)) = (data.date, data.amount) else {
+            continue;
         };
+        let fingerprint = content_fingerprint(date, amount, data.description.as_deref());
+        // A positional reference identifies nothing: such a row overlaps like one without an id.
+        let candidates =
+            if clean_external_id(data.external_id.as_deref()).is_none_or(is_positional_reference) {
+                by_fingerprint.get_mut(&fingerprint)
+            } else {
+                overlap_by_fingerprint.get_mut(&fingerprint)
+            };
         if let Some(stored) = consume_next(candidates, &consumed_existing) {
             consumed_existing[stored] = true;
             consumed_fetched[index] = true;
@@ -292,6 +331,19 @@ fn select_against(
     to_insert
 }
 
+/// Banks re-describe a movement between syncs by adding or removing a reference suffix (#1096):
+/// `PRLV SEPA MERCHANT` and `PRLV SEPA MERCHANT 1111/MERCHANT 1111 RUM X`. The shorter text, not
+/// blank, must end where a word of the longer one ends.
+fn re_describes(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    !short.is_empty()
+        && long.starts_with(short)
+        && long[short.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric())
+}
+
 fn consume_next(candidates: Option<&mut VecDeque<usize>>, consumed: &[bool]) -> Option<usize> {
     let candidates = candidates?;
     while let Some(candidate) = candidates.pop_front() {
@@ -303,11 +355,21 @@ fn consume_next(candidates: Option<&mut VecDeque<usize>>, consumed: &[bool]) -> 
 }
 
 fn is_bank_stable_key(key: &str) -> bool {
-    !key.starts_with(FINGERPRINT_PREFIX) && !is_sidecar_key(key)
+    !key.starts_with(FINGERPRINT_PREFIX) && !is_sidecar_key(key) && !is_positional_reference(key)
 }
 
-fn is_sidecar_key(key: &str) -> bool {
-    key.starts_with("bourso:") || key.starts_with("revolut:")
+/// A reference that only says where the entry sits in the bank's answer, so the same movement
+/// comes back under another one on the next sync (#442): La Banque Postale numbers each day's
+/// entries in the order of the current answer (`2026-11-30.1`, the same salary `.2` one day and
+/// `.1` the next), Caixa Geral sends `9__15` then `13__15`. Such a row is matched by its content,
+/// one for one, like a row without an id; banks with stable references are not affected.
+fn is_positional_reference(key: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if let Some((date, rank)) = key.split_once('.') {
+        return digits(rank) && NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok();
+    }
+    key.split_once("__")
+        .is_some_and(|(index, count)| digits(index) && digits(count))
 }
 
 fn clean_external_id(id: Option<&str>) -> Option<&str> {
@@ -413,4 +475,41 @@ fn currency_of<'a>(data: &'a TransactionData, account: &'a Account) -> &'a str {
         return &account.currency;
     }
     DEFAULT_CURRENCY
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ledger::sidecar_import::SidecarProvider;
+
+    #[test]
+    fn sidecar_and_fingerprint_keys_are_not_bank_stable_keys() {
+        for &provider in SidecarProvider::ALL {
+            let key = format!("{}:op-1", provider.key_prefix());
+            assert!(!is_bank_stable_key(&key), "{key} must not be bank-stable");
+        }
+        assert!(!is_bank_stable_key("fp:0123456789abcdef"));
+        assert!(is_bank_stable_key("eb-transaction-1"));
+        assert!(is_bank_stable_key("id:0123456789abcdef"));
+    }
+
+    #[test]
+    fn positional_references_are_not_bank_stable_keys() {
+        for key in ["2026-11-30.1", "2026-11-30.12", "9__15", "13__15"] {
+            assert!(is_positional_reference(key), "{key}");
+            assert!(!is_bank_stable_key(key), "{key}");
+        }
+        for key in [
+            "2026-11-30.A",
+            "REF.12",
+            "2026-13-40.1",
+            "TX__",
+            "__3",
+            "a__1",
+            "eb-1",
+            "1_2",
+        ] {
+            assert!(!is_positional_reference(key), "{key}");
+        }
+    }
 }

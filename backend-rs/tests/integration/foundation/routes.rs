@@ -26,6 +26,7 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     ("POST", "/mcp"),
     ("DELETE", "/mcp"),
     ("POST", "/mcp/message"),
+    ("POST", "/mcp/hooks/transactions"),
     // Desktop-only local endpoints (return 404 unless APP_DESKTOP_MODE=true; loopback-only).
     ("POST", "/api/setup/desktop-quick-start"),
     ("GET", "/api/auth/desktop-bootstrap"),
@@ -39,6 +40,7 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/amex/webview/start"),
     ("GET", "/api/amex/webview/status/{}"),
     ("POST", "/api/amex/webview/cancel/{}"),
+    ("GET", "/api/amex/webview/view/{}"),
     ("POST", "/api/revolut/webview/start"),
     ("GET", "/api/revolut/webview/status/{}"),
     ("POST", "/api/revolut/webview/cancel/{}"),
@@ -47,6 +49,27 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     // Natixis passkey sign-in through the desktop shell.
     ("GET", "/api/natixis/auth/passkey"),
     ("POST", "/api/natixis/auth/passkey"),
+    // BoursoBank passkey sign-in, Windows Hello unlock and Linxea (Rust-only connectors).
+    ("GET", "/api/bourso/auth/passkey"),
+    ("POST", "/api/bourso/auth/passkey"),
+    ("POST", "/api/auth/desktop-hello-unlock"),
+    ("GET", "/api/auth/desktop-hello-bootstrap"),
+    ("GET", "/api/linxea/status"),
+    ("POST", "/api/linxea/auth/initiate"),
+    ("POST", "/api/linxea/auth/complete"),
+    ("POST", "/api/linxea/sync"),
+    ("DELETE", "/api/linxea/session"),
+    ("GET", "/api/accounts/deleted"),
+    ("GET", "/api/accounts/holdings"),
+    ("POST", "/api/accounts/{}/restore"),
+    ("PUT", "/api/admin/settings/sync-schedule"),
+    ("PUT", "/api/accounts/{}/pinned"),
+    ("POST", "/api/setup/import-archive"),
+    ("POST", "/api/admin/archive"),
+    ("POST", "/api/yomoni/connect"),
+    ("POST", "/api/yomoni/sync"),
+    ("GET", "/api/yomoni/status"),
+    ("DELETE", "/api/yomoni/connection"),
 ];
 
 /// Spring and axum share the {name} syntax; a regex constraint ({id:\d+}) and the variable name

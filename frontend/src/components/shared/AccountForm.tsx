@@ -15,7 +15,7 @@ import { LogoPicker } from '@/components/shared/LogoPicker'
 import { BankPicker } from '@/components/shared/BankPicker'
 import { INSURER_ACCOUNT_TYPES } from '@/lib/provider-logos'
 import { parseAmount, getLocale } from '@/lib/utils'
-import { ACCOUNT_TYPES, SUPPORTED_CURRENCIES } from '@/lib/constants'
+import { ACCOUNT_TYPES, NON_LEDGER_ACCOUNT_TYPES, SUPPORTED_CURRENCIES } from '@/lib/constants'
 
 /** RHF setValueAs: empty → undefined (optional), else comma-tolerant number. */
 const toOptionalNumber = (v: unknown): number | undefined =>
@@ -29,17 +29,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
+const MANUAL_ONLY_TYPES: readonly AccountType[] = ['REAL_ESTATE', 'LOAN', 'SCPI', 'PEER_LOAN']
+
 const accountSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
   type: z.enum([
     'LEP', 'LIVRET_A', 'LDDS', 'LIVRET_JEUNE', 'PEL', 'CEL',
     'PEA', 'COMPTE_TITRES', 'CRYPTO', 'CHECKING', 'SAVINGS',
     'ASSURANCE_VIE', 'PER', 'PRECIOUS_METALS', 'BROKERAGE', 'REAL_ESTATE', 'SCPI', 'LOAN', 'CREDIT_CARD',
-    'PEER_LOAN', 'EMPLOYEE_SAVINGS', 'OTHER',
+    'PEER_LOAN', 'CROWDFUNDING', 'EMPLOYEE_SAVINGS', 'OTHER',
   ]),
   provider: z.string().max(100).optional(),
   currency: z.string().min(1),
-  currentBalance: z.number().min(0).optional(),
+  currentBalance: z.number().finite().min(0).optional(),
   isManual: z.boolean(),
   color: z.string(),
   ticker: z.string().max(20).optional(),
@@ -48,11 +50,11 @@ const accountSchema = z.object({
   // once so it can resolve that bank's logo server-side. Undefined for a hand-typed name.
   institutionId: z.string().optional(),
   // Loan-only fields (validated as numbers but optional at the form level — required-ness is enforced at submit when type=LOAN)
-  borrowedAmount: z.number().min(0).optional(),
-  interestRatePct: z.number().min(0).max(100).optional(),
-  monthlyPayment: z.number().min(0).optional(),
-  insuranceMonthly: z.number().min(0).optional(),
-  fileFees: z.number().min(0).optional(),
+  borrowedAmount: z.number().finite().min(0).optional(),
+  interestRatePct: z.number().finite().min(0).max(100).optional(),
+  monthlyPayment: z.number().finite().min(0).optional(),
+  insuranceMonthly: z.number().finite().min(0).optional(),
+  fileFees: z.number().finite().min(0).optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   // Ties a mortgage to the property it finances, which is what makes gross vs net
@@ -79,6 +81,8 @@ interface AccountFormProps {
   onOpenChange: (open: boolean) => void
   onSubmit: (data: AccountFormData) => void
   defaultValues?: Partial<AccountFormData>
+  /** True when editing a synced account the backend allows taking over by hand (#560). */
+  canTakeOver?: boolean
   title?: string
   loading?: boolean
   /**
@@ -113,10 +117,46 @@ const EMPTY_DEFAULTS: AccountFormData = {
   endDate: '',
 }
 
-export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title, loading, accounts = [] }: AccountFormProps) {
+export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, canTakeOver, title, loading, accounts = [] }: AccountFormProps) {
+  const { t } = useTranslation()
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{title ?? t('accounts.addAccount')}</DialogTitle>
+          <DialogDescription />
+        </DialogHeader>
+        {/* Mount the form only while open so initial values come straight from props —
+            a background account refetch while editing cannot reset unsaved fields. */}
+        {open && (
+          <AccountFormBody
+            onOpenChange={onOpenChange}
+            onSubmit={onSubmit}
+            defaultValues={defaultValues}
+            canTakeOver={canTakeOver}
+            loading={loading}
+            accounts={accounts}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface AccountFormBodyProps {
+  onOpenChange: (open: boolean) => void
+  onSubmit: (data: AccountFormData) => void
+  defaultValues?: Partial<AccountFormData>
+  canTakeOver?: boolean
+  loading?: boolean
+  accounts: Account[]
+}
+
+function AccountFormBody({ onOpenChange, onSubmit, defaultValues, canTakeOver, loading, accounts }: AccountFormBodyProps) {
   const { t } = useTranslation()
   const propertyAccounts = accounts.filter(a => a.type === 'REAL_ESTATE')
-  const { register, handleSubmit, setValue, reset, control } = useForm<AccountFormData>({
+  const { register, handleSubmit, setValue, control, formState: { errors } } = useForm<AccountFormData>({
     resolver: zodResolver(accountSchema),
     defaultValues: { ...EMPTY_DEFAULTS, ...defaultValues },
   })
@@ -151,16 +191,6 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
     })
   }, [selectedCurrency])
 
-  // The dialog can be opened directly by the parent (open prop flips to true) — Radix's
-  // onOpenChange does NOT fire in that case, so a one-shot reset on open inside the handler
-  // is unreliable. Instead, sync the form via effect every time the dialog opens or the
-  // editing target changes.
-  useEffect(() => {
-    if (open) {
-      reset({ ...EMPTY_DEFAULTS, ...defaultValues })
-    }
-  }, [open, defaultValues, reset])
-
   // Zod runs before submit. A negative balance left in a now-hidden field would block the
   // save, and a non-euro currency would be converted a second time on the withdrawal value.
   const previousType = useRef(selectedType)
@@ -179,35 +209,51 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
     setValue('institutionId', institutionId)
   }
 
+  const isEditingSynced = defaultValues?.isManual === false
+  const isCashLedgerType = (type: AccountType) => !NON_LEDGER_ACCOUNT_TYPES.includes(type) && type !== 'LOAN'
+  const showTakeOver = isEditingSynced && canTakeOver === true && isCashLedgerType(selectedType)
+  const showManualToggle = !MANUAL_ONLY_TYPES.includes(selectedType) && (!isEditingSynced || showTakeOver)
+
   function handleFormSubmit(data: AccountFormData) {
-    if (data.type !== 'SCPI' && data.type !== 'PEER_LOAN') {
-      onSubmit(data)
+    if (data.type === 'SCPI' || data.type === 'PEER_LOAN') {
+      // Unmounted fields keep their last value. A balance typed before the type change must not be
+      // saved; on edit of a synced account, never force isManual=true from the form (the backend
+      // enforces SCPI/PEER_LOAN invariants itself).
+      onSubmit({ ...data, isManual: !isEditingSynced, currentBalance: undefined, currency: 'EUR' })
       return
     }
-    // Unmounted fields keep their last value. A balance typed before the type change, or a
-    // synced account's isManual=false, must not be saved as if this were still that account.
-    onSubmit({ ...data, isManual: true, currentBalance: undefined, currency: 'EUR' })
+    if (MANUAL_ONLY_TYPES.includes(data.type)) {
+      // Editing a synced account keeps it synced; only new or already-manual accounts force isManual.
+      onSubmit({ ...data, isManual: !isEditingSynced })
+      return
+    }
+    if (isEditingSynced && !(canTakeOver === true && isCashLedgerType(data.type))) {
+      // If Manual was ticked before switching to a non-ledger type, do not submit it unmounted.
+      onSubmit({ ...data, isManual: false })
+      return
+    }
+    onSubmit(data)
   }
 
+  const firstErrorField = Object.keys(errors)[0] as keyof AccountFormData | undefined
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{title ?? t('accounts.addAccount')}</DialogTitle>
-          <DialogDescription />
-        </DialogHeader>
-        <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="name">
               {selectedType === 'PEER_LOAN' ? t('accounts.beneficiary') : t('accounts.accountName')}
             </Label>
             <Input
               id="name"
+              aria-invalid={Boolean(errors.name)}
               {...register('name')}
               placeholder={selectedType === 'PEER_LOAN'
                 ? t('accounts.beneficiaryPlaceholder')
                 : 'PEA Boursorama'}
             />
+            {errors.name && (
+              <p role="alert" className="text-sm text-destructive">{t('common.error')}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -261,7 +307,14 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
                       ? t('debt.remaining')
                       : selectedType === 'CREDIT_CARD' ? t('accounts.currentDebt') : t('accounts.balance')}
                   </Label>
-                  <NumericInput id="balance" {...register('currentBalance', { setValueAs: toOptionalNumber })} />
+                  <NumericInput
+                    id="balance"
+                    aria-invalid={Boolean(errors.currentBalance)}
+                    {...register('currentBalance', { setValueAs: toOptionalNumber })}
+                  />
+                  {errors.currentBalance && (
+                    <p role="alert" className="text-sm text-destructive">{t('common.error')}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -346,7 +399,6 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
                   <NumericInput
                     id="borrowedAmount"
                     {...register('borrowedAmount', { setValueAs: toOptionalNumber })}
-                    placeholder="100000"
                   />
                 </div>
                 <div className="space-y-2">
@@ -354,7 +406,6 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
                   <NumericInput
                     id="interestRatePct"
                     {...register('interestRatePct', { setValueAs: toOptionalNumber })}
-                    placeholder="1.5"
                   />
                 </div>
               </div>
@@ -364,7 +415,6 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
                   <NumericInput
                     id="monthlyPayment"
                     {...register('monthlyPayment', { setValueAs: toOptionalNumber })}
-                    placeholder="394.40"
                   />
                 </div>
                 <div className="space-y-2">
@@ -429,17 +479,21 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
             </div>
           )}
 
-          {selectedType !== 'REAL_ESTATE' && selectedType !== 'LOAN' && selectedType !== 'SCPI'
-            && selectedType !== 'PEER_LOAN' && (
-            <div className="flex min-h-10 items-center gap-2">
-              <input id="isManual" type="checkbox" {...register('isManual')} className="h-5 w-5 rounded accent-primary" />
-              <Label htmlFor="isManual">{t('accounts.manual')}</Label>
+          {showManualToggle && (
+            <div className="space-y-1">
+              <div className="flex min-h-10 items-center gap-2">
+                <input id="isManual" type="checkbox" {...register('isManual')} className="h-5 w-5 rounded accent-primary" />
+                <Label htmlFor="isManual">{t('accounts.manual')}</Label>
+              </div>
+              {/* A synced Enable Banking cash account ticked manual is taken over by hand (#560). */}
+              {showTakeOver && (
+                <p className="text-sm text-muted-foreground">{t('accounts.takeOverHint')}</p>
+              )}
             </div>
           )}
 
-          {(selectedType === 'REAL_ESTATE' || selectedType === 'LOAN' || selectedType === 'SCPI'
-            || selectedType === 'PEER_LOAN') && (
-            <input type="hidden" {...register('isManual')} value="true" />
+          {firstErrorField && firstErrorField !== 'name' && firstErrorField !== 'currentBalance' && (
+            <p role="alert" className="text-sm text-destructive">{t('common.error')}</p>
           )}
 
           <DialogFooter>
@@ -450,8 +504,6 @@ export function AccountForm({ open, onOpenChange, onSubmit, defaultValues, title
               {loading ? t('common.loading') : t('common.save')}
             </Button>
           </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    </form>
   )
 }

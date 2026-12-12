@@ -35,7 +35,7 @@
 
 ### AccountType
 
-`LEP` · `LIVRET_A` · `LDDS` · `LIVRET_JEUNE` · `PEL` · `CEL` · `PEA` · `COMPTE_TITRES` · `CRYPTO` · `CHECKING` · `SAVINGS` · `REAL_ESTATE` · `SCPI` · `LOAN` · `EMPLOYEE_SAVINGS` · `ASSURANCE_VIE` · `PER` · `CREDIT_CARD` · `PRECIOUS_METALS` · `BROKERAGE` · `OTHER`
+`LEP` · `LIVRET_A` · `LDDS` · `LIVRET_JEUNE` · `PEL` · `CEL` · `PEA` · `COMPTE_TITRES` · `CRYPTO` · `CHECKING` · `SAVINGS` · `REAL_ESTATE` · `SCPI` · `LOAN` · `EMPLOYEE_SAVINGS` · `ASSURANCE_VIE` · `PER` · `CREDIT_CARD` · `PRECIOUS_METALS` · `BROKERAGE` · `CROWDFUNDING` · `OTHER`
 
 ### WealthTier
 
@@ -51,7 +51,7 @@ by the role they play in a portfolio.
 
 ### ExchangeType
 
-`BINANCE` · `KRAKEN` · `MERIA`
+`BINANCE` · `KRAKEN` · `MERIA` · `OKX`
 
 ### FinaryMappingAction
 
@@ -513,6 +513,30 @@ a decade between the two, and the five-year tax clock runs from the former.
 
 ---
 
+#### `GET /api/accounts/deleted`
+
+Lists the authenticated member's own soft-deleted accounts (most recently deleted first). Co-owned accounts deleted by another member are never returned.
+
+- **Auth:** Required
+- **Body:** none
+
+**Response `200`:** array of `DeletedAccountResponse` (`id`, `name`, `type`, `provider`, `institutionName`, `currency`, `currentBalance`, `isManual`, `deletedAt`).
+
+---
+
+#### `POST /api/accounts/{id}/restore`
+
+Restores an owned, soft-deleted account (`deleted_at = NULL`) with its balance history, transactions, and ownership rows intact.
+
+- **Auth:** Required
+- **Body:** none
+
+**Response `200`:** `AccountResponse`
+
+**Errors:** `404` (unknown id, live account, or account owned by another member), `409` (`code: "ACCOUNT_RESTORE_DUPLICATE"` when another live account of the member already has the same `external_account_id` or `(iban, currency)`).
+
+---
+
 #### `PUT /api/accounts/{id}/display`
 
 Collapse one account in the account list (Tout tab). Display-only: the
@@ -525,6 +549,18 @@ which excludes the account from totals.
 - **Body:** `{ "collapsed": true }`
 
 **Response `200` — `AccountResponse`** with `listCollapsed` overlaid.
+
+#### `PUT /api/accounts/{id}/pinned`
+
+Pin one account to the caller's dashboard as a favourite (#805), or unpin it.
+Display-only and per viewer, like `.../display`: any readable account (owned
+or shared) can be pinned, list position and collapse are left as they are.
+
+- **Auth:** Required
+- **Body:** `{ "pinned": true }`
+
+**Response `200` — `AccountResponse`** with `dashboardPinned: true` overlaid;
+the field is omitted when the account is not pinned.
 
 **Errors:** 400, 404
 
@@ -1742,7 +1778,7 @@ rate limiting returns `429`.
 |-------|------|-------------|
 | `type` | `ExchangeType` | `BINANCE` · `KRAKEN` · `MERIA` · `OKX` |
 | `apiKey` | `string` | Exchange API key (required, max 200 chars) |
-| `apiSecret` | `string?` | Exchange API secret (max 300 chars). **Required** for `BINANCE` and `OKX`. Omit for `MERIA`, which authenticates with a single read-only API key. |
+| `apiSecret` | `string?` | Exchange API secret (max 300 chars). **Required** for `BINANCE`, `KRAKEN` and `OKX`. Omit for `MERIA`, which authenticates with a single read-only API key. |
 | `apiPassphrase` | `string?` | Exchange API passphrase (max 200 characters and 347 UTF-8 bytes). **Required** for `OKX`. Omit for other exchanges. |
 | `region` | `string?` | Region code (max 20 characters), trimmed and upper-cased. **Required** for `OKX`: `GLOBAL`, `EEA` or `US`, the entity where the API key was created. Omit for other exchanges. |
 
@@ -1753,7 +1789,7 @@ rate limiting returns `429`.
 | Status | When |
 |--------|------|
 | `400` | Blank API key, missing required secret or passphrase, unexpected secret or passphrase, a passphrase beyond the UTF-8 byte limit, or a missing, unknown or unexpected region. When the adapter declares regions, region errors list the allowed codes. |
-| `422` | Request validation failure (`errors` map), an unsupported exchange (`KRAKEN`), a failed connection test, or a failed immediate sync. For OKX, the response `code` is `OKX_REGION_MISMATCH` for error `50119`, `OKX_NEGATIVE_BALANCE` for a negative trading balance (a liability), or `OKX_STAKING_RECEIPT_IN_EARN` for BETH or OKSOL held in Earn. |
+| `422` | Request validation failure (`errors` map), a failed connection test, or a failed immediate sync. For OKX, the response `code` is `OKX_REGION_MISMATCH` for error `50119`, `OKX_NEGATIVE_BALANCE` for a negative trading balance (a liability), or `OKX_STAKING_RECEIPT_IN_EARN` for BETH or OKSOL held in Earn. |
 
 ---
 
@@ -2738,4 +2774,12 @@ immediately (backend SDK initialised / closed in-process).
 
 **Errors:** 409 (enabling while no DSN is configured), 422
 
-`GET /api/admin/settings` additionally returns `telemetry: { "available": boolean, "consent": "ENABLED" | "DISABLED" | "UNSET" }`.
+`GET /api/admin/settings` additionally returns `telemetry: { "available": boolean, "consent": "ENABLED" | "DISABLED" | "UNSET" }` and `syncSchedule: { "times": ["08:00"], "timezone": "Europe/Paris" }`.
+
+#### `PUT /api/admin/settings/sync-schedule`
+
+- **Auth:** ADMIN
+
+**Request body:** `{ "times": ["08:00", "18:30"] }`: 1 to 4 distinct `HH:MM` times (`00:00` to `23:59`), local time in `APP_TIMEZONE`. **Response `204`.** The times are stored sorted in `app_setting` (`scheduler.daily-sync-times`) and the scheduler reads them at its next minute tick, without a restart. The daily bank sync runs at most 4 times per local day, the startup sync included; the daily snapshots run once a day, 5 minutes after the first time.
+
+**Errors:** 401, 403, 422 (`errors.times`)

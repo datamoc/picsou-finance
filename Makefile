@@ -6,8 +6,8 @@ SIDECARS := $(patsubst services/%/Dockerfile,%,$(wildcard services/*-auth/Docker
 REMOTE   ?= origin
 PYTHON   ?= $(if $(shell command -v python3 2>/dev/null),python3,python)
 
-.PHONY: help dev db dev-backend dev-frontend format deps test test-backend lint-backend unit-backend integration-backend \
-        test-frontend lint-frontend unit-frontend test-e2e test-sidecars test-sidecar-base test-sidecar build desktop release \
+.PHONY: help changelog dev db dev-backend dev-frontend format deps test test-backend lint-backend unit-backend integration-backend \
+        test-frontend lint-frontend unit-frontend test-e2e test-sidecars test-sidecar-base test-sidecar test-repo build desktop release \
         new-migration
 
 help:
@@ -26,7 +26,9 @@ help:
 	@echo "make test-e2e                  Playwright in demo mode"
 	@echo "make test-sidecar SIDECAR=x    one sidecar image and its tests (x: $(firstword $(SIDECARS)), ...)"
 	@echo "make test-sidecars             the shared base, then every sidecar"
+	@echo "make test-repo [TEST=pattern]  the repository checks in .github/tests (docs, workflows, conventions; needs PyYAML)"
 	@echo "make build [SERVICES=...]      the app and sidecar images, through Compose"
+	@echo "make changelog VERSION=x.y.z   move changelog.d/ and [Unreleased] into a [x.y.z] section"
 	@echo "make release VERSION=x.y.z     check CHANGELOG.md, tag, push the tag (CI publishes)"
 
 # --- dev ---------------------------------------------------------------------
@@ -127,6 +129,10 @@ lint-frontend: | frontend/node_modules
 unit-frontend: | frontend/node_modules
 	cd frontend && bun run test $(if $(SHARD),--shard=$(SHARD)) $(if $(VITEST_JSON),--reporter=default --reporter=json --outputFile.json=$(abspath $(VITEST_JSON)))
 
+# The .github folder is not an importable package, so these tests run through discovery.
+test-repo:
+	$(PYTHON) -m unittest discover -s .github/tests $(if $(TEST),-k $(TEST))
+
 # PLAYWRIGHT_DEPS=--with-deps also installs Chromium's system libraries through apt. CI no
 # longer sets it: it installs them only when a headless launch probe fails.
 test-e2e: | frontend/node_modules
@@ -136,8 +142,10 @@ test-sidecars: test-sidecar-base
 	for sidecar in $(SIDECARS); do $(MAKE) --no-print-directory test-sidecar SIDECAR=$$sidecar || exit 1; done
 
 # The Camoufox base includes the Python one: discovery runs every services/base test.
+# CI builds the base first with Buildx GHA cache and passes SKIP_BASE_BUILD=1;
+# local runs build it directly without flags.
 test-sidecar-base:
-	docker build --target camoufox --tag picsou-sidecar-camoufox services/base
+	$(if $(filter 1 true yes,$(SKIP_BASE_BUILD)),,docker build --target camoufox --tag picsou-sidecar-camoufox services/base)
 	docker run --rm --entrypoint python --volume "$(CURDIR)/services:/services:ro" --workdir /services/base picsou-sidecar-camoufox -m unittest discover -v
 
 # The tests run in the built image, from the read-only checkout, with the test-only
@@ -148,7 +156,7 @@ test-sidecar: IMAGE = picsou-$(SIDECAR):test
 test-sidecar: ARCH ?= $(subst arm64,aarch64,$(shell uname -m))
 test-sidecar:
 	@test -n "$(BASE)" || { echo "SIDECAR must be one of: $(SIDECARS)"; exit 1; }
-	docker build --target $(BASE) --tag picsou-sidecar-$(BASE) services/base
+	$(if $(filter 1 true yes,$(SKIP_BASE_BUILD)),,docker build --target $(BASE) --tag picsou-sidecar-$(BASE) services/base)
 	docker build --tag $(IMAGE) services/$(SIDECAR)
 	docker run --rm --network none --entrypoint sh $(IMAGE) -c 'test "$$(id -u)" -ne 0 && test "$$PICSOU_SIDECAR_BASE" = sidecar-$(BASE) && python -c "import main"'
 	$(if $(filter camoufox,$(BASE)),docker run --rm --network none --entrypoint sh $(IMAGE) -c 'test "$$(uname -m)" = $(ARCH)')
@@ -182,11 +190,16 @@ build:
 # Same rule as the chart step in docker.yml: no leading zero in a numeric identifier.
 SEMVER_N := (0|[1-9][0-9]*)
 SEMVER_PRE := ($(SEMVER_N)|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)
+changelog:
+	@test -n "$(VERSION)" || { echo "usage: make changelog VERSION=x.y.z"; exit 1; }
+	python3 .github/scripts/changelog.py release $(VERSION) $$(date +%F)
+
 release:
 	@echo "$(VERSION)" | grep -Eq "^$(SEMVER_N)\.$(SEMVER_N)\.$(SEMVER_N)(-$(SEMVER_PRE)(\.$(SEMVER_PRE))*)?$$" \
 	  || { echo "usage: make release VERSION=x.y.z (no leading v)"; exit 1; }
 	@grep -q '^## \[$(VERSION)\]' CHANGELOG.md \
 	  || { echo "CHANGELOG.md has no '## [$(VERSION)]' section"; exit 1; }
+	@$(PYTHON) .github/scripts/desktop_release.py check-versions "$(VERSION)"
 	@test -z "$$(git status --porcelain)" || { echo "the working tree has uncommitted changes"; exit 1; }
 	git fetch $(REMOTE) main
 	@git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "HEAD is not on $(REMOTE)/main"; exit 1; }

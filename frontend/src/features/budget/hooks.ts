@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useInvalidatingMutation } from '@/hooks/use-invalidating-mutation'
 import { useCallback } from 'react'
 import { budgetApi } from './api'
@@ -11,7 +11,7 @@ import type {
   CategorizeRequest,
   RecurringSeriesRequest,
   RecurringStatus,
-  RulePreviewRequest,
+  RuleMatchType,
 } from '@/types/api'
 import { QUERY_STALE_TIMES } from '@/lib/constants'
 
@@ -23,6 +23,12 @@ import { QUERY_STALE_TIMES } from '@/lib/constants'
  * over the same data. CRUD that only touches a leaf list invalidates just that leaf.
  */
 const ROOT = ['budget'] as const
+
+function invalidateAccountTransactions(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({
+    predicate: (query) => query.queryKey[0] === 'accounts' && query.queryKey[2] === 'transactions',
+  })
+}
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 
@@ -43,17 +49,21 @@ export function useCreateCategory() {
 }
 
 export function useUpdateCategory() {
+  const queryClient = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: ({ id, data }: { id: number; data: CategoryRequest }) =>
       budgetApi.updateCategory(id, data),
+    onSuccess: () => invalidateAccountTransactions(queryClient),
     invalidates: [ROOT],
     awaitRefresh: true,
   })
 }
 
 export function useArchiveCategory() {
+  const queryClient = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: (id: number) => budgetApi.archiveCategory(id),
+    onSuccess: () => invalidateAccountTransactions(queryClient),
     invalidates: [ROOT],
     awaitRefresh: true,
   })
@@ -102,15 +112,21 @@ export function useDeleteRule() {
   })
 }
 
-export function usePreviewRule() {
-  return useMutation({
-    mutationFn: (data: RulePreviewRequest) => budgetApi.previewRule(data),
+export function usePreviewRule(matchType: RuleMatchType, pattern: string) {
+  const trimmed = pattern.trim()
+  return useQuery({
+    queryKey: ['budget', 'rule-preview', matchType, trimmed],
+    queryFn: ({ signal }) => budgetApi.previewRule({ matchType, pattern: trimmed }, signal),
+    enabled: trimmed.length > 0,
+    staleTime: 0,
   })
 }
 
 export function useRecategorize() {
+  const queryClient = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: () => budgetApi.recategorize(),
+    onSuccess: () => invalidateAccountTransactions(queryClient),
     invalidates: [ROOT],
     awaitRefresh: true,
   })
@@ -127,10 +143,15 @@ export function useUncategorized() {
 }
 
 export function useCategorize() {
+  const queryClient = useQueryClient()
   return useInvalidatingMutation({
     mutationFn: ({ id, data }: { id: number; data: CategorizeRequest }) =>
       budgetApi.categorize(id, data),
-    // Categorizing a transaction moves money into envelopes/cashflow and may learn a rule.
+    // Categorizing a transaction moves money into envelopes/cashflow, may learn a rule,
+    // and updates the category badges shown in cached account transaction ledgers.
+    onSuccess: () => {
+      void invalidateAccountTransactions(queryClient)
+    },
     invalidates: [ROOT, ['dashboard']],
   })
 }
@@ -268,6 +289,7 @@ export function useCategoryDetail(categoryId: number, period: CashflowPeriod, an
     queryFn: () => budgetApi.getCategoryDetail(categoryId, period, anchor),
     staleTime: QUERY_STALE_TIMES.budget,
     placeholderData: keepPreviousData,
+    enabled: Number.isFinite(categoryId) && categoryId > 0,
   })
 }
 
