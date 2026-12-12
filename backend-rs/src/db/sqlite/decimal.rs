@@ -364,10 +364,7 @@ pub fn pg_numeric_column_scale(sql: &str, col_name: &str) -> Option<u32> {
         "latitude" | "longitude" | "ratio_numerator" | "ratio_denominator" => Some(6),
 
         // Scale 4: NUMERIC(5, 4) / NUMERIC(6, 4) / NUMERIC(7, 4) / NUMERIC(19, 4)
-        "interest_rate"
-        | "limit_amount"
-        | "target_percent"
-        | "weight_percent"
+        "interest_rate" | "limit_amount" | "target_percent" | "weight_percent"
         | "budget_amount" => Some(4),
 
         // Scale 3: NUMERIC(6, 3) / NUMERIC(4, 3)

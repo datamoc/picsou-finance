@@ -49,6 +49,9 @@ export const EventsPage = lazy(() =>
 export const GoalCalendarPage = lazy(() =>
   import('@/pages/goals/GoalCalendarPage').then((m) => ({ default: m.GoalCalendarPage }))
 )
+export const GoalDetailPage = lazy(() =>
+  import('@/pages/goals/GoalDetailPage').then((m) => ({ default: m.GoalDetailPage }))
+)
 export const BudgetLayout = lazy(() =>
   import('@/pages/budget/BudgetLayout').then((m) => ({ default: m.BudgetLayout }))
 )
@@ -93,6 +96,9 @@ export const FamilyDashboardPage = lazy(() =>
 )
 export const FamilySettingsPage = lazy(() =>
   import('@/pages/settings/FamilySettingsPage').then((m) => ({ default: m.FamilySettingsPage }))
+)
+export const ContributorsPage = lazy(() =>
+  import('@/pages/settings/ContributorsPage').then((m) => ({ default: m.ContributorsPage }))
 )
 export const AdminPage = lazy(() =>
   import('@/pages/admin/AdminPage').then((m) => ({ default: m.AdminPage }))

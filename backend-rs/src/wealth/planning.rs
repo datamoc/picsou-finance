@@ -42,7 +42,10 @@ impl Validate for RetirementRequest {
             errors.add("lifeExpectancy", "lifeExpectancy must be > retirementAge");
         }
         if self.safe_withdrawal_rate_pct <= 0.0 || self.safe_withdrawal_rate_pct > 15.0 {
-            errors.add("safeWithdrawalRatePct", "safeWithdrawalRatePct must be in (0, 15]");
+            errors.add(
+                "safeWithdrawalRatePct",
+                "safeWithdrawalRatePct must be in (0, 15]",
+            );
         }
     }
 }
@@ -137,7 +140,11 @@ pub fn run_retirement_simulation(
         points.push(RetirementYearPoint {
             age,
             year,
-            phase: if in_retirement { "RETIREMENT" } else { "ACCUMULATION" },
+            phase: if in_retirement {
+                "RETIREMENT"
+            } else {
+                "ACCUMULATION"
+            },
             balance_nominal_eur: round2(balance_nominal.max(0.0)),
             balance_real_eur: round2(balance_real.max(0.0)),
             annual_contribution_eur: round2(annual_contrib),

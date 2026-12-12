@@ -210,8 +210,8 @@ pub fn let_the_installer_outlive_the_app() {
 
 /// The backend, started and ready to serve: the window can load `url` now.
 pub struct Ready {
-    pub url: String,
     pub port: u16,
+    pub url: String,
     pub desktop_token: String,
     runtime: tokio::runtime::Runtime,
     state: picsou::AppState,
@@ -221,8 +221,9 @@ pub struct Ready {
 }
 
 impl Ready {
-    /// Serves on the calling thread until `stop`, then tells `stop` the backend is gone.
-    pub fn serve(self) {
+    /// Serves on the calling thread until `stop` or until an archive import asks for a restart,
+    /// then tells `stop` the backend is gone.
+    pub fn serve(self) -> picsou::Exit {
         let Ready {
             runtime,
             state,
@@ -239,11 +240,16 @@ impl Ready {
             })
             .await
         });
-        if let Err(e) = served {
-            tracing::error!("the backend stopped: {e:#}");
-        }
+        let exit = match served {
+            Ok(exit) => exit,
+            Err(e) => {
+                tracing::error!("the backend stopped: {e:#}");
+                picsou::Exit::Stopped
+            }
+        };
         runtime.shutdown_timeout(Duration::from_secs(2));
         let _ = stopped.send(());
+        exit
     }
 }
 
@@ -289,7 +295,7 @@ pub fn start(
         match upgrade::compare(upgrade::recorded(&layout.data).as_deref(), APP_VERSION) {
             _ if fresh => None,
             upgrade::Before::Downgrade { from } => {
-                return Err(i18n::newer_data(Lang::system(), Some(&from), APP_VERSION).into())
+                return Err(i18n::newer_data(Lang::system(), Some(&from), APP_VERSION).into());
             }
             upgrade::Before::Upgrade { from } => {
                 // The backend is not running yet, so copying picsou.db (+ -wal/-shm) is consistent.
@@ -378,8 +384,8 @@ pub fn start(
     // After readiness, so the download never slows the start; before any sync can need it.
     sidecars::prefetch_browser(layout, stack);
     Ok(Ready {
-        url: format!("http://{LOOPBACK}:{port}/api/auth/desktop-bootstrap?token={desktop_token}"),
         port,
+        url: format!("http://{LOOPBACK}:{port}/api/auth/desktop-bootstrap?token={desktop_token}"),
         desktop_token,
         runtime,
         state,
@@ -555,6 +561,11 @@ pub fn merge_backend_env(
     env
 }
 
+/// Whether `stop` has begun: the user quit, or the app is shutting down.
+pub fn is_stopping(stack: &Shared) -> bool {
+    stack.lock().unwrap_or_else(|e| e.into_inner()).stopping
+}
+
 /// Stops the WebView bridge, any running sidecars, and the backend once its requests in flight
 /// are answered so SQLite closes cleanly.
 pub fn stop(stack: &Shared) {
@@ -689,6 +700,14 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_stack_is_stopping_once_stop_has_begun() {
+        let stack = Shared::default();
+        assert!(!is_stopping(&stack));
+        stop(&stack);
+        assert!(is_stopping(&stack));
     }
 
     #[test]

@@ -141,7 +141,9 @@ async fn get_session(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<axum::Json<ChatSessionDetail>> {
-    Ok(axum::Json(load_session_detail(&state, auth.member_id, id).await?))
+    Ok(axum::Json(
+        load_session_detail(&state, auth.member_id, id).await?,
+    ))
 }
 
 async fn delete_session(
@@ -149,14 +151,12 @@ async fn delete_session(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM ai_chat_session WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected = crate::db::query("DELETE FROM ai_chat_session WHERE id = $1 AND member_id = $2")
+        .bind(id)
+        .bind(auth.member_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if affected == 0 {
         return Err(AppError::NotFound("Chat session not found".to_owned()));
     }
@@ -294,11 +294,8 @@ async fn post_message(
         "{context}\n\nRecent conversation:\n{history_snippet}\n\nUser question:\n{user_text}"
     );
 
-    let categorizer = DynamicCategorizer::new(
-        state.db.clone(),
-        state.crypto.clone(),
-        state.http.clone(),
-    );
+    let categorizer =
+        DynamicCategorizer::new(state.db.clone(), state.crypto.clone(), state.http.clone());
 
     let (reply_text, used_provider, used_model) = match categorizer.current_config().await {
         Ok(Some(cfg)) if is_configured(&cfg) => {

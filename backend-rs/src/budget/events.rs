@@ -23,8 +23,14 @@ pub fn register(routes: &mut Routes) {
         .post("/api/budget/events", create_event)
         .put("/api/budget/events/{id}", update_event)
         .delete("/api/budget/events/{id}", delete_event)
-        .post("/api/budget/events/{id}/transactions/{tx_id}", link_transaction)
-        .delete("/api/budget/events/{id}/transactions/{tx_id}", unlink_transaction);
+        .post(
+            "/api/budget/events/{id}/transactions/{tx_id}",
+            link_transaction,
+        )
+        .delete(
+            "/api/budget/events/{id}/transactions/{tx_id}",
+            unlink_transaction,
+        );
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,10 +100,7 @@ async fn list_events(
     let out = rows
         .into_iter()
         .map(|ev| {
-            let (tx_count, spent_dec) = aggs
-                .get(&ev.id)
-                .copied()
-                .unwrap_or((0, Decimal::ZERO));
+            let (tx_count, spent_dec) = aggs.get(&ev.id).copied().unwrap_or((0, Decimal::ZERO));
             let spent = spent_dec.to_f64().unwrap_or(0.0);
             let budget = ev.budget_amount.and_then(|d| d.to_f64());
             let usage = budget
@@ -167,7 +170,10 @@ async fn create_event(
     .bind(now)
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 async fn update_event(
@@ -185,7 +191,12 @@ async fn update_event(
          WHERE id = $8 AND member_id = $9",
     )
     .bind(req.name.trim())
-    .bind(req.description.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.start_date)
     .bind(req.end_date)
     .bind(req.budget_amount)
@@ -207,14 +218,12 @@ async fn delete_event(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM spending_event WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected = crate::db::query("DELETE FROM spending_event WHERE id = $1 AND member_id = $2")
+        .bind(id)
+        .bind(auth.member_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if affected == 0 {
         return Err(AppError::NotFound("Spending event not found".to_owned()));
     }
@@ -226,13 +235,12 @@ async fn link_transaction(
     auth: Auth,
     AxumPath((event_id, tx_id)): AxumPath<(i64, i64)>,
 ) -> AppResult<StatusCode> {
-    let ev_ok: Option<i64> = crate::db::query_scalar(
-        "SELECT id FROM spending_event WHERE id = $1 AND member_id = $2",
-    )
-    .bind(event_id)
-    .bind(auth.member_id)
-    .fetch_optional(&state.db)
-    .await?;
+    let ev_ok: Option<i64> =
+        crate::db::query_scalar("SELECT id FROM spending_event WHERE id = $1 AND member_id = $2")
+            .bind(event_id)
+            .bind(auth.member_id)
+            .fetch_optional(&state.db)
+            .await?;
     if ev_ok.is_none() {
         return Err(AppError::NotFound("Spending event not found".to_owned()));
     }
@@ -262,13 +270,12 @@ async fn unlink_transaction(
     auth: Auth,
     AxumPath((event_id, tx_id)): AxumPath<(i64, i64)>,
 ) -> AppResult<StatusCode> {
-    let ev_ok: Option<i64> = crate::db::query_scalar(
-        "SELECT id FROM spending_event WHERE id = $1 AND member_id = $2",
-    )
-    .bind(event_id)
-    .bind(auth.member_id)
-    .fetch_optional(&state.db)
-    .await?;
+    let ev_ok: Option<i64> =
+        crate::db::query_scalar("SELECT id FROM spending_event WHERE id = $1 AND member_id = $2")
+            .bind(event_id)
+            .bind(auth.member_id)
+            .fetch_optional(&state.db)
+            .await?;
     if ev_ok.is_none() {
         return Err(AppError::NotFound("Spending event not found".to_owned()));
     }

@@ -1,7 +1,11 @@
 //! Dual-engine database layer (`PostgreSQL` + embedded `SQLite`), unified query builders, and the
 //! Flyway-compatible migrator.
 
+pub mod archive;
+mod archive_pg;
 pub mod args;
+#[cfg(test)]
+mod clock_guard;
 pub mod flyway;
 pub mod query;
 pub mod release_cli;

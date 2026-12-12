@@ -104,7 +104,8 @@ pub fn unseal_bytes(sealed: &[u8], master_secret: &str) -> Result<Vec<u8>, Vault
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| VaultError::Decrypt)?;
     let nonce_start = VAULT_MAGIC.len();
     let nonce_end = nonce_start + NONCE_LEN;
-    let nonce = Nonce::try_from(&sealed[nonce_start..nonce_end]).map_err(|_| VaultError::Decrypt)?;
+    let nonce =
+        Nonce::try_from(&sealed[nonce_start..nonce_end]).map_err(|_| VaultError::Decrypt)?;
     cipher
         .decrypt(
             &nonce,

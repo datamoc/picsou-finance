@@ -12,6 +12,7 @@ import { InstitutionSearch } from '@/components/sync/InstitutionSearch'
 import { ReportConnectorIssueButton } from '@/components/sync/ReportConnectorIssueButton'
 import { extractTypedErrorCode } from '@/lib/connector-report'
 import { getErrorDetail, formatApiError } from '@/lib/errors'
+import { isHttpUrl } from '@/lib/utils'
 import {
   useInitiateBankSync,
   useRevolutStatus,
@@ -67,7 +68,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
 export function SuccessState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <CheckCircle className="size-8 text-green-500" />
+      <CheckCircle className="size-8 text-emerald-700 dark:text-emerald-400" />
       <p className="text-sm font-medium">{message}</p>
     </div>
   )
@@ -91,6 +92,10 @@ export function BankWizard({ onDone, onBack }: { onDone: () => void; onBack: () 
       { institutionId, institutionName },
       {
         onSuccess: (data) => {
+          if (!isHttpUrl(data.authLink)) {
+            setError(t('sync.banks.initiateError'))
+            return
+          }
           if (!shouldUseDesktopEnableBankingWindow(desktopMode)) {
             window.location.href = data.authLink
             return
@@ -105,7 +110,7 @@ export function BankWizard({ onDone, onBack }: { onDone: () => void; onBack: () 
             })
             .catch((err: unknown) => {
               setError(
-                getErrorDetail(err) || (err as { message?: string })?.message || t('sync.banks.initiateError'),
+                formatApiError(err, t, 'sync.banks.initiateError'),
                 extractTypedErrorCode(err),
               )
             })
@@ -115,7 +120,7 @@ export function BankWizard({ onDone, onBack }: { onDone: () => void; onBack: () 
         },
         onError: (err: unknown) => {
           setError(
-            getErrorDetail(err) || (err as { message?: string })?.message || t('sync.banks.initiateError'),
+            formatApiError(err, t, 'sync.banks.initiateError'),
             extractTypedErrorCode(err),
           )
         },
@@ -357,7 +362,7 @@ export function FinaryWizard({ onDone, onBack }: { onDone: () => void; onBack: (
   const isConnected = connectionStatus?.connected ?? false
 
   const wizard = useFinaryImport({
-    errorMessage: (err) => (err instanceof Error ? err.message : t('common.retry')),
+    errorMessage: (err) => formatApiError(err, t, 'common.retry'),
   })
   const { step, previewData, mappings, importResult, loading, error, totpRequired, totpCode } = wizard
 

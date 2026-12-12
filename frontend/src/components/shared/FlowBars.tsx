@@ -40,7 +40,7 @@ function FlowBarRow({ bar, sideTotal, t }: { bar: FlowBar; sideTotal: number; t:
         aria-valuetext={formatPercent(percent, { fractionDigits: 0 })}
       >
         <div
-          className="h-full rounded-full transition-all"
+          className="h-full rounded-full transition-[width]"
           style={{ width: `${Math.max(share * 100, 2)}%`, backgroundColor: color }}
         />
       </div>
@@ -61,7 +61,7 @@ function FlowBarSection({
   const sideTotal = bars.reduce((acc, b) => acc + b.value, 0)
   return (
     <div className="space-y-3">
-      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         {t(titleKey)}
       </p>
       <div className="space-y-3">

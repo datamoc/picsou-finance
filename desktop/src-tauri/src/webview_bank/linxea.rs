@@ -474,7 +474,8 @@ impl LinxeaWebviewManager {
 
             if on_authenticated_page(&current_url) && document_ready_complete(&window).await {
                 if let Some(oidc) = read_oidc_from_webview(&window).await {
-                    if !is_safe_path_segment(&oidc.user_id) || !token_currently_valid(oidc.expires_at)
+                    if !is_safe_path_segment(&oidc.user_id)
+                        || !token_currently_valid(oidc.expires_at)
                     {
                         tokio::time::sleep(POLL_INTERVAL).await;
                         continue;
@@ -494,7 +495,9 @@ impl LinxeaWebviewManager {
                             let (authority, client_id) = parse_oidc_key(&oidc.storage_key);
                             let collected_ids: Vec<String> = accounts
                                 .iter()
-                                .filter_map(|a| a.external_id.strip_prefix("linxea_").map(str::to_owned))
+                                .filter_map(|a| {
+                                    a.external_id.strip_prefix("linxea_").map(str::to_owned)
+                                })
                                 .collect();
                             let envelope = LinxeaSessionEnvelope {
                                 user_id: oidc.user_id,
@@ -604,7 +607,10 @@ impl LinxeaWebviewManager {
     }
 
     async fn try_refresh_token(&self, envelope: &LinxeaSessionEnvelope) -> Option<String> {
-        let refresh_token = envelope.refresh_token.as_deref().filter(|s| !s.is_empty())?;
+        let refresh_token = envelope
+            .refresh_token
+            .as_deref()
+            .filter(|s| !s.is_empty())?;
         let authority = envelope.authority.as_deref().filter(|s| !s.is_empty())?;
         let client_id = envelope.client_id.as_deref().filter(|s| !s.is_empty())?;
 
@@ -902,7 +908,9 @@ pub fn on_authenticated_page(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
-    if !host.eq_ignore_ascii_case(APP_HOST) && !is_domain_or_subdomain(&host.to_ascii_lowercase(), "linxea.com") {
+    if !host.eq_ignore_ascii_case(APP_HOST)
+        && !is_domain_or_subdomain(&host.to_ascii_lowercase(), "linxea.com")
+    {
         return false;
     }
     if !host.eq_ignore_ascii_case(APP_HOST) {
@@ -985,10 +993,7 @@ fn parse_contracts_response(raw: &str) -> Result<Vec<ContractSummary>, ApiError>
         if contract_id.is_empty() {
             continue;
         }
-        let is_active = obj
-            .get("isActive")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let is_active = obj.get("isActive").and_then(Value::as_bool).unwrap_or(true);
         let contract_type_code = obj
             .get("contractTypeCode")
             .and_then(Value::as_str)

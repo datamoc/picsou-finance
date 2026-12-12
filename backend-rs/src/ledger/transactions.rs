@@ -5,9 +5,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
 use super::model::{
-    NewTransaction, TRANSACTION_COLUMNS, TRANSACTION_RETURNING, Transaction, TransactionType,
+    Account, NewTransaction, TRANSACTION_COLUMNS, TRANSACTION_RETURNING, Transaction,
+    TransactionType,
 };
-use crate::db::{DbExec, DbFromRow};
+use crate::db::{DbExec, DbFromRow, DbHandle};
 
 fn select(filter: &str) -> String {
     format!("SELECT {TRANSACTION_COLUMNS} FROM \"transaction\" t WHERE {filter}")
@@ -163,6 +164,18 @@ pub async fn exists_by_account_and_external_id<'e>(
     .await
 }
 
+pub async fn find_by_account_and_external_id<'e>(
+    db: impl DbExec<'e>,
+    account_id: i64,
+    external_id: &str,
+) -> sqlx::Result<Option<Transaction>> {
+    crate::db::query_as(&select("t.account_id = $1 AND t.external_id = $2"))
+        .bind(account_id)
+        .bind(external_id)
+        .fetch_optional(db)
+        .await
+}
+
 /// The sum of every row of the account (zero without any).
 pub async fn sum_amount<'e>(db: impl DbExec<'e>, account_id: i64) -> sqlx::Result<Decimal> {
     let sum = if db.is_sqlite() {
@@ -175,6 +188,25 @@ pub async fn sum_amount<'e>(db: impl DbExec<'e>, account_id: i64) -> sqlx::Resul
     ))
     .bind(account_id)
     .fetch_one(db)
+    .await
+}
+
+/// The sum of every row of the account, grouped by `native_currency`.
+pub async fn sum_amount_by_currency<'e>(
+    db: impl DbExec<'e>,
+    account_id: i64,
+) -> sqlx::Result<Vec<(String, Decimal)>> {
+    let sum = if db.is_sqlite() {
+        "COALESCE(dec_sum(amount), '0') AS amount"
+    } else {
+        "COALESCE(SUM(amount), 0)"
+    };
+    crate::db::query_as(&format!(
+        "SELECT native_currency, {sum} FROM \"transaction\" WHERE account_id = $1 \
+         GROUP BY native_currency ORDER BY native_currency"
+    ))
+    .bind(account_id)
+    .fetch_all(db)
     .await
 }
 
@@ -199,6 +231,31 @@ pub async fn sum_amount_after_statement<'e>(
     .bind(date)
     .bind(entered_at)
     .fetch_one(db)
+    .await
+}
+
+/// The sum of the rows booked after a statement typed on date at entered_at, grouped by
+/// `native_currency`: later days, and the same day's rows created after it.
+pub async fn sum_amount_by_currency_after_statement<'e>(
+    db: impl DbExec<'e>,
+    account_id: i64,
+    date: NaiveDate,
+    entered_at: DateTime<Utc>,
+) -> sqlx::Result<Vec<(String, Decimal)>> {
+    let sum = if db.is_sqlite() {
+        "COALESCE(dec_sum(amount), '0') AS amount"
+    } else {
+        "COALESCE(SUM(amount), 0)"
+    };
+    crate::db::query_as(&format!(
+        "SELECT native_currency, {sum} FROM \"transaction\" WHERE account_id = $1 \
+         AND (date > $2 OR (date = $2 AND created_at > $3)) \
+         GROUP BY native_currency ORDER BY native_currency"
+    ))
+    .bind(account_id)
+    .bind(date)
+    .bind(entered_at)
+    .fetch_all(db)
     .await
 }
 
@@ -331,6 +388,53 @@ pub async fn delete<'e>(db: impl DbExec<'e>, id: i64) -> sqlx::Result<()> {
         .execute(db)
         .await?;
     Ok(())
+}
+
+/// The date of the oldest synced row of the account.
+pub async fn earliest_synced_date<'e>(
+    db: impl DbExec<'e>,
+    account_id: i64,
+) -> sqlx::Result<Option<NaiveDate>> {
+    crate::db::query_scalar(
+        "SELECT MIN(date) FROM \"transaction\" WHERE account_id = $1 AND is_manual = false",
+    )
+    .bind(account_id)
+    .fetch_one(db)
+    .await
+}
+
+/// Leaves an immediate-debit card's synced rows out of every budget (#667): the current account
+/// it draws on carries each purchase too, and that line is the one counted. `drawn_on` are the
+/// current accounts this sync wrote that may be that account. Only the card's rows dated from
+/// the day all of them hold synced rows are left out: the card's own account is one of them, and
+/// any older purchase may have no copy there, so it stays the only trace. Every other synced row
+/// of the card counts again, so the rows come back once no such account remains (deleted here,
+/// taken over by hand). Manual rows are the member's own and keep counting. Nothing else sets the
+/// flag on such a card. Returns the date rows are left out from, None when none are.
+pub async fn leave_card_copies_out_of_budget(
+    conn: &mut DbHandle<'_>,
+    account: &Account,
+    drawn_on: &[i64],
+) -> sqlx::Result<Option<NaiveDate>> {
+    if !account.is_immediate_debit_card() {
+        return Ok(None);
+    }
+    let mut since: Option<NaiveDate> = None;
+    for id in drawn_on {
+        if let Some(date) = earliest_synced_date(&mut *conn, *id).await? {
+            since = Some(since.map_or(date, |s| s.max(date)));
+        }
+    }
+    crate::db::query(
+        "UPDATE \"transaction\" SET budget_neutral = ($2::date IS NOT NULL AND date >= $2) \
+         WHERE account_id = $1 AND is_manual = false \
+         AND budget_neutral <> ($2::date IS NOT NULL AND date >= $2)",
+    )
+    .bind(account.id)
+    .bind(since)
+    .execute(&mut *conn)
+    .await?;
+    Ok(since)
 }
 
 /// Deletes the account's synced rows (all, or dated from a day on), keeping manual ones.

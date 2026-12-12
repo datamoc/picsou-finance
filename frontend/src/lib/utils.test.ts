@@ -10,11 +10,16 @@ import {
   formatPercent,
   formatQuantity,
   freshnessLevel,
+  getCachedDateTimeFormat,
+  getCachedNumberFormat,
+  isHttpUrl,
   isOAuthAuthorizeRedirect,
   localeFromLanguage,
+  normalizeIntlLocale,
   parseAmount,
   parseDate,
   todayLabel,
+  toLocalIsoDate,
 } from './utils'
 
 describe('cn', () => {
@@ -415,6 +420,16 @@ describe('deriveMonogram', () => {
     expect(deriveMonogram('ßx')).toBe('SS')
   })
 
+  it('ignores surrounding punctuation and standalone punctuation separators', () => {
+    expect(deriveMonogram('Free (mobile)')).toBe('FM')
+    expect(deriveMonogram('(Spotify)')).toBe('SP')
+    expect(deriveMonogram('Café - Boulangerie')).toBe('CB')
+    expect(deriveMonogram('Café | Boulangerie')).toBe('CB')
+    expect(deriveMonogram('<SEPA> Loyer')).toBe('SL')
+    expect(deriveMonogram('[SEPA] Loyer')).toBe('SL')
+    expect(deriveMonogram('---')).toBe('--')
+  })
+
   it('never splits a surrogate pair even when Intl.Segmenter is missing', async () => {
     const savedSegmenter = Intl.Segmenter
     try {
@@ -426,5 +441,85 @@ describe('deriveMonogram', () => {
       Object.defineProperty(Intl, 'Segmenter', { value: savedSegmenter, configurable: true })
       vi.resetModules()
     }
+  })
+})
+
+describe('toLocalIsoDate', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    // 00:30 local in Paris (UTC+2): UTC is still 2026-06-14, local day is 2026-06-15.
+    ['Europe/Paris', '2026-06-14T22:30:00Z', '2026-06-15'],
+    // 22:30 local in New York (UTC-4): UTC is already 2026-06-15, local day is 2026-06-14.
+    ['America/New_York', '2026-06-15T02:30:00Z', '2026-06-14'],
+  ])('formats the local calendar day in %s without UTC day shift', (tz, instant, expected) => {
+    vi.stubEnv('TZ', tz)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(instant))
+
+    expect(toLocalIsoDate()).toBe(expected)
+    expect(toLocalIsoDate(new Date(2026, 0, 1))).toBe('2026-01-01')
+    expect(toLocalIsoDate(new Date(2026, 5, 30))).toBe('2026-06-30')
+  })
+})
+
+describe('isHttpUrl', () => {
+  it.each(['https://bank.example/auth?x=1', 'http://localhost:8080/oauth'])('accepts %s', (url) => {
+    expect(isHttpUrl(url)).toBe(true)
+  })
+  it.each(['javascript:alert(1)', 'data:text/html,<p>x</p>', 'vbscript:msg', '//evil.example', '/relative', ''])('rejects %s', (url) => {
+    expect(isHttpUrl(url)).toBe(false)
+  })
+})
+
+describe('Intl formatter & locale caches', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('reuses cached Intl.NumberFormat and Intl.DateTimeFormat instances for identical shapes', () => {
+    const nf1 = getCachedNumberFormat('fr-FR', 'test-nf-cache', { maximumFractionDigits: 2 })
+    const nf2 = getCachedNumberFormat('fr-FR', 'test-nf-cache', { maximumFractionDigits: 2 })
+    expect(nf2).toBe(nf1)
+
+    const dtf1 = getCachedDateTimeFormat('fr-FR', 'test-dtf-cache', { day: '2-digit', month: '2-digit' })
+    const dtf2 = getCachedDateTimeFormat('fr-FR', 'test-dtf-cache', { day: '2-digit', month: '2-digit' })
+    expect(dtf2).toBe(dtf1)
+  })
+
+  it('caches normalizeIntlLocale lookups so supportedLocalesOf runs once per locale', () => {
+    const spy = vi.spyOn(Intl.NumberFormat, 'supportedLocalesOf')
+    const first = normalizeIntlLocale('it-IT')
+    const second = normalizeIntlLocale('it-IT')
+    const third = normalizeIntlLocale('it-IT')
+    expect(first).toBe('it-IT')
+    expect(second).toBe('it-IT')
+    expect(third).toBe('it-IT')
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('invalidates cached Intl.DateTimeFormat instances when the active timezone changes', () => {
+    try {
+      vi.stubEnv('TZ', 'UTC')
+      expect(formatDate('2026-07-31T02:00:00Z', 'fr-FR', 'locale')).toBe('31/07/2026')
+
+      vi.stubEnv('TZ', 'America/New_York')
+      expect(formatDate('2026-07-31T02:00:00Z', 'fr-FR', 'locale')).toBe('30/07/2026')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('normalizes malformed locales in getCachedDateTimeFormat without throwing RangeError', () => {
+    const formatter = getCachedDateTimeFormat('not_a_locale', 'test-dtf-fallback', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
+    expect(formatter.format(new Date('2026-07-31T00:00:00Z'))).toBe('31/07/2026')
   })
 })

@@ -21,10 +21,11 @@ export function useMoney(): MoneyFormatter {
   const { i18n } = useTranslation()
   const hidden = useAppStore((s) => s.hideAmounts)
   const compactNumbers = useAppStore((s) => s.compactNumbers)
+  const currency = useAppStore((s) => s.referenceCurrency)
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
 
   return useMemo(
-    () => makeMoneyFormatter({ hidden, locale, compactNumbers }),
-    [hidden, locale, compactNumbers],
+    () => makeMoneyFormatter({ hidden, locale, compactNumbers, currency }),
+    [hidden, locale, compactNumbers, currency],
   )
 }

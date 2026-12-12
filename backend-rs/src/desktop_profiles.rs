@@ -131,9 +131,15 @@ pub fn apply_pending_restore_if_present(db_path: &Path) {
         let _ = fs::remove_file(PathBuf::from(sidecar));
     }
     if let Err(err) = fs::rename(&pending, db_path) {
-        tracing::error!("Failed to swap staged restore backup into {}: {err}", db_path.display());
+        tracing::error!(
+            "Failed to swap staged restore backup into {}: {err}",
+            db_path.display()
+        );
     } else {
-        tracing::info!("Applied staged encrypted backup restore to {}", db_path.display());
+        tracing::info!(
+            "Applied staged encrypted backup restore to {}",
+            db_path.display()
+        );
     }
 }
 
@@ -359,7 +365,10 @@ mod tests {
         apply_pending_restore_if_present(&db);
 
         assert_eq!(fs::read(&db).unwrap(), b"new-db");
-        assert_eq!(fs::read(tmp.join("picsou.db.pre-restore")).unwrap(), b"old-db");
+        assert_eq!(
+            fs::read(tmp.join("picsou.db.pre-restore")).unwrap(),
+            b"old-db"
+        );
         assert!(!tmp.join("picsou.db.restore-pending").exists());
         let _ = fs::remove_dir_all(&tmp);
     }

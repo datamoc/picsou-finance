@@ -27,7 +27,10 @@ const SCALE: u32 = 8;
 pub fn register(routes: &mut Routes) {
     routes
         .get("/api/accounts/{id}/realized-pnl", realized_pnl)
-        .patch("/api/accounts/{id}/cost-basis-method", update_cost_basis_method)
+        .patch(
+            "/api/accounts/{id}/cost-basis-method",
+            update_cost_basis_method,
+        )
         .get("/api/stock-splits", list_stock_splits)
         .post("/api/stock-splits", create_stock_split)
         .delete("/api/stock-splits/{id}", delete_stock_split);
@@ -230,15 +233,16 @@ pub fn compute_with_method(
         let lots = open_lots.entry(ticker).or_default();
         let held_qty: Decimal = lots.iter().map(|l| l.qty).sum();
         let over_sell = qty > held_qty;
-        let mut to_consume = if over_sell { non_negative(held_qty) } else { qty };
+        let mut to_consume = if over_sell {
+            non_negative(held_qty)
+        } else {
+            qty
+        };
         let mut cost_out = Decimal::ZERO;
 
         match method {
             CostBasisMethod::Average => {
-                let avg = lots
-                    .first()
-                    .map(|l| l.unit_cost)
-                    .unwrap_or(Decimal::ZERO);
+                let avg = lots.first().map(|l| l.unit_cost).unwrap_or(Decimal::ZERO);
                 cost_out = scale(avg * to_consume);
                 if let Some(single) = lots.first_mut() {
                     single.qty = non_negative(single.qty - qty);
@@ -272,7 +276,11 @@ pub fn compute_with_method(
             }
         }
 
-        let costed_qty = if over_sell { non_negative(held_qty) } else { qty };
+        let costed_qty = if over_sell {
+            non_negative(held_qty)
+        } else {
+            qty
+        };
         let avg_cost = if costed_qty > Decimal::ZERO {
             divide(cost_out, costed_qty, SCALE, HALF_UP)
         } else {
@@ -345,12 +353,11 @@ async fn realized_pnl(
     Path(id): Path<i64>,
 ) -> AppResult<axum::Json<RealizedPnlResponse>> {
     let account = accounts::get_or_throw(&state.db, id, auth.member_id).await?;
-    let raw_method: Option<String> = crate::db::query_scalar(
-        "SELECT cost_basis_method FROM account WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await?;
+    let raw_method: Option<String> =
+        crate::db::query_scalar("SELECT cost_basis_method FROM account WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
     let method = raw_method
         .as_deref()
         .and_then(CostBasisMethod::parse)
@@ -498,7 +505,10 @@ async fn create_stock_split(
     .bind(state.clock.now())
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 async fn delete_stock_split(
@@ -506,14 +516,12 @@ async fn delete_stock_split(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM stock_split WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected = crate::db::query("DELETE FROM stock_split WHERE id = $1 AND member_id = $2")
+        .bind(id)
+        .bind(auth.member_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if affected == 0 {
         return Err(AppError::NotFound("Stock split not found".to_owned()));
     }

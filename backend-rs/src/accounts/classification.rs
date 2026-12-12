@@ -149,10 +149,7 @@ impl Validate for HoldingClassificationRequest {
                         errors.add("cashPct", "must be between 0 and 100");
                     }
                     if eq + bo + ca != hundred {
-                        errors.add(
-                            "equityPct",
-                            "equityPct + bondsPct + cashPct must equal 100",
-                        );
+                        errors.add("equityPct", "equityPct + bondsPct + cashPct must equal 100");
                     }
                 }
                 _ => {
@@ -219,9 +216,14 @@ async fn classify(
     Path((id, ticker)): Path<(i64, String)>,
     Json(request): Json<HoldingClassificationRequest>,
 ) -> AppResult<axum::Json<HoldingClassificationResponse>> {
+    let upper = java_trim(&ticker).to_uppercase();
+    if upper.is_empty() || upper.chars().count() > 100 {
+        return Err(crate::error::AppError::BadRequest(
+            "Invalid ticker".to_owned(),
+        ));
+    }
     let mut tx = state.db.begin().await?;
     access::require_owner(&mut tx.as_handle(), id, auth.member_id).await?;
-    let upper = java_trim(&ticker).to_uppercase();
     let existing = find(&mut tx, auth.member_id, &upper).await?;
     let has_mix = request.equity_pct.is_some();
     // When a complex mix is declared, it replaces a single wealth tier.
@@ -250,40 +252,41 @@ async fn classify(
         }));
     }
     let now = state.clock.now();
-    let saved: HoldingClassification = match existing {
-        Some(row) => db::query_as(&format!(
-            "UPDATE holding_classification SET ticker = $2, wealth_tier = $3, sector_key = $4, \
+    let saved: HoldingClassification =
+        match existing {
+            Some(row) => db::query_as(&format!(
+                "UPDATE holding_classification SET ticker = $2, wealth_tier = $3, sector_key = $4, \
              country_key = $5, equity_pct = $6, bonds_pct = $7, cash_pct = $8, updated_at = $9 \
              WHERE id = $1 RETURNING {COLUMNS}"
-        ))
-        .bind(row.id)
-        .bind(&upper)
-        .bind(effective_tier)
-        .bind(&request.sector_key)
-        .bind(&request.country_key)
-        .bind(request.equity_pct)
-        .bind(request.bonds_pct)
-        .bind(request.cash_pct)
-        .bind(now)
-        .fetch_one(&mut tx)
-        .await?,
-        None => db::query_as(&format!(
-            "INSERT INTO holding_classification (member_id, ticker, wealth_tier, sector_key, \
+            ))
+            .bind(row.id)
+            .bind(&upper)
+            .bind(effective_tier)
+            .bind(&request.sector_key)
+            .bind(&request.country_key)
+            .bind(request.equity_pct)
+            .bind(request.bonds_pct)
+            .bind(request.cash_pct)
+            .bind(now)
+            .fetch_one(&mut tx)
+            .await?,
+            None => db::query_as(&format!(
+                "INSERT INTO holding_classification (member_id, ticker, wealth_tier, sector_key, \
              country_key, equity_pct, bonds_pct, cash_pct, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING {COLUMNS}"
-        ))
-        .bind(auth.member_id)
-        .bind(&upper)
-        .bind(effective_tier)
-        .bind(&request.sector_key)
-        .bind(&request.country_key)
-        .bind(request.equity_pct)
-        .bind(request.bonds_pct)
-        .bind(request.cash_pct)
-        .bind(now)
-        .fetch_one(&mut tx)
-        .await?,
-    };
+            ))
+            .bind(auth.member_id)
+            .bind(&upper)
+            .bind(effective_tier)
+            .bind(&request.sector_key)
+            .bind(&request.country_key)
+            .bind(request.equity_pct)
+            .bind(request.bonds_pct)
+            .bind(request.cash_pct)
+            .bind(now)
+            .fetch_one(&mut tx)
+            .await?,
+        };
     tx.commit().await?;
     Ok(axum::Json(HoldingClassificationResponse {
         ticker: saved.ticker,
@@ -312,7 +315,13 @@ mod tests {
         };
         let mut errs = Errors::default();
         valid.validate(&mut errs);
-        assert!(!errs.has("equityPct") && !errs.has("bondsPct") && !errs.has("cashPct") && !errs.has("countryKey"), "valid mix should pass: {errs:?}");
+        assert!(
+            !errs.has("equityPct")
+                && !errs.has("bondsPct")
+                && !errs.has("cashPct")
+                && !errs.has("countryKey"),
+            "valid mix should pass: {errs:?}"
+        );
 
         let bad_sum = HoldingClassificationRequest {
             wealth_tier: None,

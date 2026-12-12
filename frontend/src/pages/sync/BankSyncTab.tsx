@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react'
 import { extractTypedErrorCode } from '@/lib/connector-report'
 import { extractErrorMessage, formatApiError } from '@/lib/errors'
+import { isHttpUrl } from '@/lib/utils'
 import {
   useBankSyncStatus,
   useCompleteBankSync,
@@ -42,6 +43,7 @@ type CallbackStatus = 'completing' | 'done' | 'error'
 const NO_ACCOUNTS_CODE = 'ENABLE_BANKING_NO_ACCOUNTS'
 
 function redirectToAuthLink(authLink: string) {
+  if (!isHttpUrl(authLink)) return
   window.location.href = authLink
 }
 
@@ -56,12 +58,11 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
   }
 }
 
-// FAILED and NO_ACCOUNTS keep a custom tint: the destructive variant measures about 3:1 in dark mode.
 function statusClasses(status: string): string {
   switch (status) {
     case 'EXPIRED': return 'bg-muted text-muted-foreground'
     case 'FAILED':
-    case 'NO_ACCOUNTS': return 'bg-red-500/10 text-red-600 dark:text-red-400'
+    case 'NO_ACCOUNTS': return 'bg-destructive/10 text-destructive'
     default: return ''
   }
 }
@@ -184,6 +185,10 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
     onError: (err: unknown) => void,
     reconnectId?: number,
   ) {
+    if (!isHttpUrl(authLink)) {
+      onError(new Error(t('sync.banks.initiateError')))
+      return
+    }
     if (!shouldUseDesktopEnableBankingWindow(desktopMode)) {
       redirectToAuthLink(authLink)
       return
@@ -284,23 +289,27 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
           callbackStatus === 'error' ? 'border-destructive/30 bg-destructive/5' :
           'border-border/60 bg-muted/40'
         }>
-          <CardContent className="flex flex-wrap items-center gap-3">
-            {callbackStatus === 'completing' && (
-              <CircleNotch className="size-4 animate-spin text-primary" />
-            )}
-            {callbackStatus === 'done' && (
-              <CheckCircle className="size-4 text-emerald-600 dark:text-emerald-400" />
-            )}
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              {callbackStatus === 'completing' && (
+                <CircleNotch className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
+              )}
+              {callbackStatus === 'done' && (
+                <CheckCircle className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              )}
+              {callbackStatus === 'error' && (
+                <Warning className="mt-0.5 size-4 shrink-0 text-destructive" />
+              )}
+              <span className="min-w-0 flex-1 text-sm font-medium">
+                {callbackStatus === 'completing' && t('sync.banks.callbackCompleting')}
+                {callbackStatus === 'done' && t('sync.banks.callbackDone')}
+                {callbackStatus === 'error' && `${t('sync.banks.callbackError')}${callbackErr.error ? `: ${callbackErr.error}` : ''}`}
+              </span>
+            </div>
             {callbackStatus === 'error' && (
-              <Warning className="size-4 text-destructive" />
-            )}
-            <span className="min-w-0 flex-1 text-sm font-medium">
-              {callbackStatus === 'completing' && t('sync.banks.callbackCompleting')}
-              {callbackStatus === 'done' && t('sync.banks.callbackDone')}
-              {callbackStatus === 'error' && `${t('sync.banks.callbackError')}${callbackErr.error ? `: ${callbackErr.error}` : ''}`}
-            </span>
-            {callbackStatus === 'error' && (
-              <ReportConnectorIssueButton connectorId="enable-banking" errorCode={callbackErr.errorCode} />
+              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:self-start">
+                <ReportConnectorIssueButton connectorId="enable-banking" errorCode={callbackErr.errorCode} />
+              </div>
             )}
           </CardContent>
         </Card>
@@ -309,13 +318,17 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
       {/* Initiate error */}
       {initiateErr.error && (
         <Card className="border-destructive/30 bg-destructive/5">
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Warning className="size-4 shrink-0 text-destructive" />
-            <span className="min-w-0 flex-1 text-sm font-medium text-destructive">{initiateErr.error}</span>
-            <ReportConnectorIssueButton connectorId="enable-banking" errorCode={initiateErr.errorCode} />
-            <Button variant="outline" size="sm" onClick={() => initiateErr.setError(null)}>
-              {t('common.close')}
-            </Button>
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <Warning className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span className="min-w-0 flex-1 text-sm font-medium text-destructive">{initiateErr.error}</span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:self-start">
+              <ReportConnectorIssueButton connectorId="enable-banking" errorCode={initiateErr.errorCode} />
+              <Button variant="outline" size="sm" onClick={() => initiateErr.setError(null)}>
+                {t('common.close')}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -323,13 +336,17 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
       {/* Retry error */}
       {retryErr.error && (
         <Card className="border-destructive/30 bg-destructive/5">
-          <CardContent className="flex flex-wrap items-center gap-3">
-            <Warning className="size-4 shrink-0 text-destructive" />
-            <span className="min-w-0 flex-1 text-sm font-medium text-destructive">{retryErr.error}</span>
-            <ReportConnectorIssueButton connectorId="enable-banking" errorCode={retryErr.errorCode} />
-            <Button variant="outline" size="sm" onClick={() => retryErr.setError(null)}>
-              {t('common.close')}
-            </Button>
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <Warning className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <span className="min-w-0 flex-1 text-sm font-medium text-destructive">{retryErr.error}</span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:self-start">
+              <ReportConnectorIssueButton connectorId="enable-banking" errorCode={retryErr.errorCode} />
+              <Button variant="outline" size="sm" onClick={() => retryErr.setError(null)}>
+                {t('common.close')}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
@@ -412,6 +429,7 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
                               size="icon-sm"
                               variant="ghost"
                               title={t('sync.banks.retry')}
+                              aria-label={t('sync.banks.retry')}
                               onClick={() => void handleRetry(conn.id)}
                               disabled={isRetrying || isReconnecting}
                             >
@@ -423,6 +441,7 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
                               size="icon-sm"
                               variant="ghost"
                               title={t('sync.banks.reconnect')}
+                              aria-label={t('sync.banks.reconnect')}
                               onClick={() => handleReconnect(conn.id)}
                               disabled={isRetrying || isReconnecting}
                             >
@@ -440,6 +459,7 @@ export function BankSyncTab({ onOpenWiseJars }: BankSyncTabProps = {}) {
                         <Button
                           size="icon-sm"
                           variant="ghost"
+                          aria-label={t('sync.banks.delete')}
                           onClick={() => setDeleteId(conn.id)}
                         >
                           <Trash className="size-4 text-destructive" />

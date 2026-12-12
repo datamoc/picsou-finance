@@ -46,15 +46,15 @@ The desktop app serves one computer. For a family server, or to reach Picsou fro
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Picsou dashboard with total net worth, the net worth history chart and the account distribution donut" width="100%">
+  <img src="docs/screenshots/dashboard.png" alt="Picsou dashboard with total net worth, the net worth history chart, the account distribution donut and the real estate summary" width="100%">
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/budget-recurring.png" alt="Budget page, Recurring tab, showing monthly recurring spending and income, the next 30 days and the list of subscriptions" width="49%">
   <img src="docs/screenshots/analysis-diversification.png" alt="Analysis page, Diversification tab in the compartments view, showing sector and geographic treemaps" width="49%">
-  <img src="docs/screenshots/analysis-projection.png" alt="Analysis page, Projection tab, showing the 20-year net worth projection with four scenarios" width="49%">
 </p>
 
-<p align="center"><sub>The dashboard, then the Analysis page: diversification by sector and region, and the net worth projection. Taken in demo mode: every figure is fictional. The interface is shown in French and is also available in English, German and Spanish.</sub></p>
+<p align="center"><sub>The dashboard, then the recurring payments in the Budget page and the diversification by sector and region in the Analysis page. Taken in demo mode: every figure is fictional. The interface is shown in French and is also available in English, German and Spanish.</sub></p>
 
 ---
 
@@ -64,7 +64,7 @@ The desktop app serves one computer. For a family server, or to reach Picsou fro
 - **Bank sync** — Enable Banking (PSD2/OAuth, 2000+ EU banks) and SimpleFIN (setup token, mostly US banks via SimpleFIN Bridge). Wise jars through a Wise personal API token.
 - **BoursoBank** — Current accounts, livrets and the PEA/CTO with its cash and positions, via a local read-only sidecar. Reaches the securities account PSD2 cannot.
 - **La Banque Postale** — Current account and livrets (Livret A, LDDS, LEP) via a local sidecar, replacing Enable Banking for this bank.
-- **Brokerage sync** — Trade Republic via WebSocket or CSV import, and Bourse Direct PEA/CTO positions via a local read-only sidecar
+- **Brokerage sync** — Trade Republic (WebSocket or CSV import), Bourse Direct (PEA/CTO positions via a local read-only sidecar), DEGIRO (open positions and cash via a local read-only sidecar or native Rust connector), and Interactive Brokers / IBKR (open positions only for now via the read-only Flex Web Service, no sidecar; trade history is [#863](https://github.com/Cloeille/picsou-finance/issues/863))
 - **Employee savings** — Amundi Épargne Salariale plans (PEE/PEG, PERCO, PER) and their FCPE lines, via a local read-only sidecar
 - **Crypto** — Binance, Meria and OKX exchange sync, on-chain BTC/ETH/SOL address tracking
 - **Live prices** — CoinGecko (crypto), Yahoo Finance (stocks/ETFs)

@@ -1,6 +1,6 @@
 # Feature: Wealth pyramid (Analysis)
 
-> Last updated: 2026-11-28
+> Last updated: 2026-12-12
 
 ## Context
 
@@ -29,7 +29,12 @@ silently vanish from a chart. A `Map` cannot have this property; a switch expres
 | `REAL_ESTATE` | `REAL_ESTATE`, `SCPI` (and `LOAN`, only so the switch stays total — loans never enter as assets) |
 | `EQUITY` | `PEA`, `COMPTE_TITRES`, `BROKERAGE`, `EMPLOYEE_SAVINGS`, `ASSURANCE_VIE`, `PER` |
 | `CRYPTO` | `CRYPTO` |
-| `ALTERNATIVE` | `PRECIOUS_METALS`, `OTHER` |
+| `ALTERNATIVE` | `PRECIOUS_METALS`, `CROWDFUNDING`, `OTHER` |
+
+`CROWDFUNDING` (issue #902) is a bond on a project, real-estate or business: the risk is the
+project's and its developer's, not the property's, so it sits with the alternatives rather than
+with `REAL_ESTATE`. It is a valued balance like `SCPI` (`is_ledger()` is false), and its asset
+class is `INVESTMENT`, so money paid into it counts as a contribution.
 
 This is **not** `AccountsPage.ASSET_FILTER_MAP`, and PR1 does not touch it: the filters group
 accounts the way a user browses them, the pyramid groups them by the role they play. To avoid a
@@ -168,8 +173,10 @@ exists to prevent.
 
 1. **Window** — the last six *complete* months. Excluding the current month is not optional: a
    partial month drags the mean down by up to a sixth, exactly the direction that under-sizes.
-2. **Scope** — `CHECKING` accounts only, each month's total weighted by the member's share so a
-   couple's joint account is not counted twice.
+2. **Scope** — visible `CHECKING` accounts only, each month's total weighted by the member's share
+   so a couple's joint account is not counted twice. A hidden account's debits are left out, as in
+   the budget queries: it is often a second connector's copy of a visible one, and would count
+   every debit twice. Its credits still match a visible debit as the other leg of a transfer.
 3. **Counterparty matching**, the only reliable rule — a debit is internal when a credit of the
    same amount landed on another readable account within ±3 days. Real double-entry matching,
    so it catches a livret top-up or a PEA funding whatever the wording. A matched credit is
@@ -274,7 +281,7 @@ GET /api/analysis/pyramid
   `requisition_status` and `sharing_level` (all pre-V21) are native, and every enum since uses
   `VARCHAR(n)` + a named `ck_` CHECK. This feature follows the **code**. Correcting the doc is a
   separate, deliberate commit — moving a convention inside the diff that deviates from it is what
-  `CODING_RULES.md` §0 forbids.
+  the convention-integrity rule in `CLAUDE.md` forbids.
 - **`ALTER TYPE … ADD VALUE` must stand alone in its migration.** PostgreSQL refuses to *use* a
   new enum value in the transaction that added it, so V82 references neither `ASSURANCE_VIE` nor
   `SCPI`. Same reason V69 and V79 are one-liners.
@@ -302,7 +309,8 @@ GET /api/analysis/pyramid
   means one edit, not three.
 - **The mobile bottom bar lost its centre logo.** Five routes left no honest way to keep the
   2-logo-2 symmetry. Its height is unchanged (`size-10` + `py-3` + `bottom-4` = 80 px), so
-  `AppLayout`'s `pb-20` still matches. `frontend/src/assets/picsou_logo_white.svg` is now unused.
+  `AppLayout`'s `pb-20` still matches. The legacy icon-only logo asset was subsequently removed
+  when Picsou adopted the inline `PicsouWordmark` (`picsou-wordmark.svg`).
 
 ## Tests
 

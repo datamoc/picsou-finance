@@ -56,8 +56,7 @@ const MAX_CACHE_ENTRIES: usize = 16;
 const MAX_SESSIONS: usize = 64;
 const MAX_PROGRESS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 8_000_000;
-const REFRESH_USER_AGENT: &str =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+const REFRESH_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 
 #[derive(Debug, Clone)]
 enum ProcessStatus {
@@ -831,7 +830,7 @@ impl RevolutWebviewManager {
                 return FetchResponse {
                     status: 0,
                     data: None,
-                }
+                };
             }
         };
         if !params.is_empty() {

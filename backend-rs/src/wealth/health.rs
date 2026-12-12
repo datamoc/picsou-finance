@@ -263,9 +263,7 @@ async fn get_health_report(
             .or_else(|| h.current_price.map(|p| dec_f64(p * h.quantity)))
             .unwrap_or(0.0);
         let missing_price = h.current_price.is_none() && h.provider_value_eur.is_none();
-        let outdated = h
-            .last_synced_at
-            .is_some_and(|at| at < stale_price_cutoff);
+        let outdated = h.last_synced_at.is_some_and(|at| at < stale_price_cutoff);
         if missing_price || outdated {
             stale_price_value += val;
             stale_price_items.push(HealthAffectedItem {
@@ -489,10 +487,22 @@ async fn get_health_report(
     let (dismissed_issues, issues): (Vec<_>, Vec<_>) =
         all_issues.into_iter().partition(|i| i.dismissed);
 
-    let critical = issues.iter().filter(|i| i.severity == HealthSeverity::Critical).count();
-    let error = issues.iter().filter(|i| i.severity == HealthSeverity::Error).count();
-    let warning = issues.iter().filter(|i| i.severity == HealthSeverity::Warning).count();
-    let info = issues.iter().filter(|i| i.severity == HealthSeverity::Info).count();
+    let critical = issues
+        .iter()
+        .filter(|i| i.severity == HealthSeverity::Critical)
+        .count();
+    let error = issues
+        .iter()
+        .filter(|i| i.severity == HealthSeverity::Error)
+        .count();
+    let warning = issues
+        .iter()
+        .filter(|i| i.severity == HealthSeverity::Warning)
+        .count();
+    let info = issues
+        .iter()
+        .filter(|i| i.severity == HealthSeverity::Info)
+        .count();
     let score = compute_health_score(&issues);
     let status = if critical > 0 {
         "CRITICAL"
@@ -565,13 +575,11 @@ async fn restore_issue(
     if trimmed.is_empty() {
         return Err(AppError::BadRequest("issueKey is required".to_owned()));
     }
-    crate::db::query(
-        "DELETE FROM health_dismissal WHERE member_id = $1 AND issue_key = $2",
-    )
-    .bind(auth.member_id)
-    .bind(trimmed)
-    .execute(&state.db)
-    .await?;
+    crate::db::query("DELETE FROM health_dismissal WHERE member_id = $1 AND issue_key = $2")
+        .bind(auth.member_id)
+        .bind(trimmed)
+        .execute(&state.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -581,9 +589,18 @@ mod tests {
 
     #[test]
     fn severity_escalates_above_10_and_30_percent_of_portfolio() {
-        assert_eq!(severity_from_share(5.0, HealthSeverity::Warning), HealthSeverity::Warning);
-        assert_eq!(severity_from_share(12.5, HealthSeverity::Warning), HealthSeverity::Error);
-        assert_eq!(severity_from_share(31.0, HealthSeverity::Warning), HealthSeverity::Critical);
+        assert_eq!(
+            severity_from_share(5.0, HealthSeverity::Warning),
+            HealthSeverity::Warning
+        );
+        assert_eq!(
+            severity_from_share(12.5, HealthSeverity::Warning),
+            HealthSeverity::Error
+        );
+        assert_eq!(
+            severity_from_share(31.0, HealthSeverity::Warning),
+            HealthSeverity::Critical
+        );
     }
 
     #[test]

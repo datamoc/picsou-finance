@@ -16,7 +16,8 @@ const cryptoExchangeApi = vi.hoisted(() => ({
   add: vi.fn(),
 }))
 
-const { amundiApi, linxeaApi, corumApi, sofidyApi, boursoApi, caisseEpargneApi, banquePopulaireApi, fortuneoApi } = vi.hoisted(() => ({
+const { trApi, amundiApi, linxeaApi, corumApi, sofidyApi, boursoApi, caisseEpargneApi, banquePopulaireApi, fortuneoApi } = vi.hoisted(() => ({
+  trApi: { getSessionStatus: vi.fn() },
   amundiApi: { getStatus: vi.fn() },
   linxeaApi: { getStatus: vi.fn() },
   corumApi: { getStatus: vi.fn() },
@@ -29,7 +30,7 @@ const { amundiApi, linxeaApi, corumApi, sofidyApi, boursoApi, caisseEpargneApi, 
 
 vi.mock("./api", () => ({
   bankSyncApi: {},
-  trApi: {},
+  trApi,
   cryptoExchangeApi,
   cryptoWalletApi: {},
   finaryApi: {},
@@ -51,6 +52,7 @@ vi.mock("./api", () => ({
 import { syncKeys } from "./keys"
 
 const {
+  useTrSessionStatus,
   useProviderStatus,
   useProviderInitiate,
   useProviderComplete,
@@ -250,5 +252,41 @@ describe("completed bank-session syncs", () => {
       for (const key of refreshed) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
     })
     for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
+  })
+})
+
+describe("status hooks do not invalidate on mount for an already-completed sync", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it.each([
+    {
+      name: "useProviderStatus",
+      mockStatus: (status: Record<string, unknown>) => bourseDirectApi.getStatus.mockResolvedValue(status),
+      useHook: () => useProviderStatus("bourseDirect"),
+      keys: [["accounts"], ["dashboard"], ["real-estate", "summary"], ["analysis", "wealth-pyramid"]],
+    },
+    {
+      name: "useTrSessionStatus",
+      mockStatus: (status: Record<string, unknown>) =>
+        trApi.getSessionStatus.mockResolvedValue({ ...status, maskedPhone: "+33 * ** ** ** 78" }),
+      useHook: () => useTrSessionStatus(),
+      keys: [["accounts"], ["dashboard"]],
+    },
+  ])("$name skips invalidation on initial SUCCESS and invalidates on a newer completion", async ({ mockStatus, useHook, keys }) => {
+    mockStatus({ ...queuedStatus, syncStatus: "SUCCESS", lastSyncCompletedAt: "2026-10-01T12:00:00Z" })
+    const { client, wrapper } = createHarness()
+    keys.forEach(key => client.setQueryData(key, { cached: true }))
+
+    const { result } = renderHook(() => useHook(), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false)
+
+    mockStatus({ ...queuedStatus, syncStatus: "SUCCESS", lastSyncCompletedAt: "2026-10-02T12:00:00Z" })
+    await act(async () => { await result.current.refetch() })
+    await waitFor(() => {
+      for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true)
+    })
   })
 })

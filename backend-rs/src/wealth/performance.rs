@@ -116,7 +116,14 @@ pub struct ValuationObservation {
 pub fn compute_performance_math(
     observations: &[ValuationObservation],
     benchmark_prices: &BTreeMap<NaiveDate, f64>,
-) -> (f64, Option<f64>, f64, f64, Option<f64>, Vec<PerformancePoint>) {
+) -> (
+    f64,
+    Option<f64>,
+    f64,
+    f64,
+    Option<f64>,
+    Vec<PerformancePoint>,
+) {
     if observations.is_empty() {
         return (0.0, None, 0.0, 0.0, None, Vec::new());
     }
@@ -163,7 +170,10 @@ pub fn compute_performance_math(
             Some(base) if base > 0.0 => {
                 if let Some((_, price)) = benchmark_prices.range(..=obs.date).next_back() {
                     let bi = (*price / base) * 100.0;
-                    (Some((bi * 100.0).round() / 100.0), Some(((bi - 100.0) * 100.0).round() / 100.0))
+                    (
+                        Some((bi * 100.0).round() / 100.0),
+                        Some(((bi - 100.0) * 100.0).round() / 100.0),
+                    )
                 } else {
                     (None, None)
                 }
@@ -444,7 +454,10 @@ async fn get_performance(
     let mut dates = std::collections::BTreeSet::new();
     for s in snaps {
         let val = s.balance.to_f64().unwrap_or(0.0);
-        per_account.entry(s.account_id).or_default().insert(s.date, val);
+        per_account
+            .entry(s.account_id)
+            .or_default()
+            .insert(s.date, val);
         dates.insert(s.date);
     }
 
@@ -500,7 +513,11 @@ async fn get_performance(
 
     let start_value = observations.first().map_or(0.0, |o| o.value);
     let end_value = observations.last().map_or(0.0, |o| o.value);
-    let net_contributions: f64 = observations.iter().skip(1).map(|o| o.external_cashflow).sum();
+    let net_contributions: f64 = observations
+        .iter()
+        .skip(1)
+        .map(|o| o.external_cashflow)
+        .sum();
     let total_gain = end_value - start_value - net_contributions;
     let bench_return = series.last().and_then(|p| p.benchmark_pct);
 
@@ -535,9 +552,21 @@ mod tests {
         let d = |m, day| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
         // Start with 10_000, deposit 10_000 on day 2 with 0% market move -> TWR must stay 0%, not +100%.
         let obs = vec![
-            ValuationObservation { date: d(1, 1), value: 10_000.0, external_cashflow: 0.0 },
-            ValuationObservation { date: d(2, 1), value: 20_000.0, external_cashflow: 10_000.0 },
-            ValuationObservation { date: d(3, 1), value: 22_000.0, external_cashflow: 0.0 },
+            ValuationObservation {
+                date: d(1, 1),
+                value: 10_000.0,
+                external_cashflow: 0.0,
+            },
+            ValuationObservation {
+                date: d(2, 1),
+                value: 20_000.0,
+                external_cashflow: 10_000.0,
+            },
+            ValuationObservation {
+                date: d(3, 1),
+                value: 22_000.0,
+                external_cashflow: 0.0,
+            },
         ];
         let (twr, _, mwr, max_dd, _, series) = compute_performance_math(&obs, &BTreeMap::new());
         assert!((twr - 10.0).abs() < 0.05, "expected ~10% TWR, got {twr}");
@@ -550,13 +579,32 @@ mod tests {
     fn max_drawdown_tracks_peak_to_trough() {
         let d = |day| NaiveDate::from_ymd_opt(2026, 1, day).unwrap();
         let obs = vec![
-            ValuationObservation { date: d(1), value: 100.0, external_cashflow: 0.0 },
-            ValuationObservation { date: d(2), value: 120.0, external_cashflow: 0.0 },
-            ValuationObservation { date: d(3), value: 90.0, external_cashflow: 0.0 },
-            ValuationObservation { date: d(4), value: 110.0, external_cashflow: 0.0 },
+            ValuationObservation {
+                date: d(1),
+                value: 100.0,
+                external_cashflow: 0.0,
+            },
+            ValuationObservation {
+                date: d(2),
+                value: 120.0,
+                external_cashflow: 0.0,
+            },
+            ValuationObservation {
+                date: d(3),
+                value: 90.0,
+                external_cashflow: 0.0,
+            },
+            ValuationObservation {
+                date: d(4),
+                value: 110.0,
+                external_cashflow: 0.0,
+            },
         ];
         let (_, _, _, max_dd, _, _) = compute_performance_math(&obs, &BTreeMap::new());
         // Peak 120 -> trough 90 = 25% drawdown
-        assert!((max_dd - 25.0).abs() < 0.05, "expected 25% drawdown, got {max_dd}");
+        assert!(
+            (max_dd - 25.0).abs() < 0.05,
+            "expected 25% drawdown, got {max_dd}"
+        );
     }
 }

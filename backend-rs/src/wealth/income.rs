@@ -100,11 +100,7 @@ fn classify_income_kind(row: &IncomeTxRow) -> Option<&'static str> {
             return Some("INTEREST");
         }
     }
-    let hay = row
-        .description
-        .as_deref()
-        .unwrap_or("")
-        .to_lowercase();
+    let hay = row.description.as_deref().unwrap_or("").to_lowercase();
     if hay.contains("dividende") || hay.contains("dividend") || hay.contains("coupon") {
         return Some("DIVIDEND");
     }
@@ -144,7 +140,8 @@ async fn get_income_summary(
     }
 
     let mut cur_map: HashMap<String, (f64, f64, bool)> = HashMap::new();
-    let mut asset_map: HashMap<(String, Option<String>, &'static str), (f64, usize)> = HashMap::new();
+    let mut asset_map: HashMap<(String, Option<String>, &'static str), (f64, usize)> =
+        HashMap::new();
     let mut unconverted = BTreeSet::new();
     let mut prev_year_total = 0.0_f64;
 
@@ -212,12 +209,14 @@ async fn get_income_summary(
 
     let mut by_currency: Vec<IncomeByCurrency> = cur_map
         .into_iter()
-        .map(|(currency, (native_amount, amount_eur, converted))| IncomeByCurrency {
-            currency,
-            native_amount: round2(native_amount),
-            amount_eur: round2(amount_eur),
-            converted,
-        })
+        .map(
+            |(currency, (native_amount, amount_eur, converted))| IncomeByCurrency {
+                currency,
+                native_amount: round2(native_amount),
+                amount_eur: round2(amount_eur),
+                converted,
+            },
+        )
         .collect();
     by_currency.sort_by(|a, b| b.amount_eur.total_cmp(&a.amount_eur));
 
@@ -263,10 +262,25 @@ mod tests {
             account_type: acc_type.into(),
             account_name: "Test".into(),
         };
-        assert_eq!(classify_income_kind(&mk(Some("DIVIDEND"), None, "PEA")), Some("DIVIDEND"));
-        assert_eq!(classify_income_kind(&mk(Some("INTEREST"), None, "LIVRET_A")), Some("INTEREST"));
-        assert_eq!(classify_income_kind(&mk(None, Some("Loyers T1"), "SCPI")), Some("SCPI"));
-        assert_eq!(classify_income_kind(&mk(None, Some("Dividende Total"), "COMPTE_TITRES")), Some("DIVIDEND"));
-        assert_eq!(classify_income_kind(&mk(None, Some("Virement"), "CHECKING")), None);
+        assert_eq!(
+            classify_income_kind(&mk(Some("DIVIDEND"), None, "PEA")),
+            Some("DIVIDEND")
+        );
+        assert_eq!(
+            classify_income_kind(&mk(Some("INTEREST"), None, "LIVRET_A")),
+            Some("INTEREST")
+        );
+        assert_eq!(
+            classify_income_kind(&mk(None, Some("Loyers T1"), "SCPI")),
+            Some("SCPI")
+        );
+        assert_eq!(
+            classify_income_kind(&mk(None, Some("Dividende Total"), "COMPTE_TITRES")),
+            Some("DIVIDEND")
+        );
+        assert_eq!(
+            classify_income_kind(&mk(None, Some("Virement"), "CHECKING")),
+            None
+        );
     }
 }

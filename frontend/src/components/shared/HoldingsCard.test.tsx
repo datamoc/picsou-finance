@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PortfolioLine } from '@/features/accounts/hooks'
 import { NEGATIVE_AMOUNT_CLASS, POSITIVE_AMOUNT_CLASS } from '@/lib/money'
 import { StubImage } from '@/test/stubImage'
@@ -28,8 +29,8 @@ vi.mock('@/lib/utils', async (importOriginal) => ({
   formatDate: (value: string) => value,
   formatTimeAgo: (value: string) => value,
 }))
-vi.mock('@/components/shared/HoldingDetailModal', () => ({
-  HoldingDetailModal: ({ line }: { line: PortfolioLine | null }) => {
+vi.mock('@/components/shared/HoldingDetailSheet', () => ({
+  HoldingDetailSheet: ({ line }: { line: PortfolioLine | null }) => {
     modalRender(line)
     return line ? <div data-testid="holding-detail-modal">{line.ticker}</div> : null
   },
@@ -168,12 +169,24 @@ describe('HoldingsCard', () => {
     expect(screen.getByTestId('holding-detail-modal')).toHaveTextContent('AI.PA')
   })
 
+  it('opens a real holding via keyboard Enter while leaving cash rows non-interactive', () => {
+    setPortfolioData([perEuroLine, normalLine])
+    render(<HoldingsCard />)
+
+    const holdingRow = screen.getByRole('button', { name: /Air Liquide/ })
+    expect(holdingRow).toHaveAttribute('tabindex', '0')
+    expect(screen.queryByRole('button', { name: /PER euro fund/ })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(holdingRow, { key: 'Enter' })
+    expect(screen.getByTestId('holding-detail-modal')).toHaveTextContent('AI.PA')
+  })
+
   it('shows the stale bank NAV date in amber on the portfolio value', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-08-19T12:00:00Z'))
     setPortfolioData([staleNavLine])
 
-    render(<HoldingsCard />)
+    render(<TooltipProvider><HoldingsCard /></TooltipProvider>)
 
     expect(screen.getByText('950')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'accounts.priceAsOf 2026-08-18' }))
@@ -185,7 +198,7 @@ describe('HoldingsCard', () => {
     vi.setSystemTime(new Date('2026-08-19T12:00:00Z'))
     setPortfolioData([freshQuoteLine])
 
-    render(<HoldingsCard />)
+    render(<TooltipProvider><HoldingsCard /></TooltipProvider>)
 
     expect(screen.getByRole('img', { name: 'accounts.priceLive' }))
       .toHaveClass('bg-emerald-500')
@@ -296,5 +309,26 @@ describe('HoldingsCard', () => {
     expect(flatPct).not.toHaveClass(POSITIVE_AMOUNT_CLASS)
     expect(flatPct).not.toHaveClass(NEGATIVE_AMOUNT_CLASS)
     expect(flatPct).not.toHaveClass('text-muted-foreground')
+  })
+
+  it('lazy-decodes holding logos without mix-blend-mode and applies content-visibility to rows', async () => {
+    vi.stubGlobal('Image', StubImage)
+    setPortfolioData([{ ...normalLine, logoUrl: '/api/instrument-logos/AI.PA' }])
+
+    const { container } = render(<HoldingsCard />)
+
+    await waitFor(() => {
+      const img = container.querySelector('img')
+      expect(img).not.toBeNull()
+      expect(img).toHaveAttribute('loading', 'lazy')
+      expect(img).toHaveAttribute('decoding', 'async')
+    })
+
+    const avatar = container.querySelector('[data-slot="avatar"]')
+    expect(avatar).not.toBeNull()
+    expect(avatar!.className).not.toMatch(/mix-blend-/)
+
+    const listItem = screen.getByRole('listitem')
+    expect(listItem.className).toContain('[content-visibility:auto]')
   })
 })

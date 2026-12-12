@@ -27,8 +27,14 @@ async fn setup_app() -> (axum::Router, String, i64, i64, i64) {
     let clock = Arc::new(FixedClock::new(now));
     let env = Env::from_map([
         ("DATABASE_URL", "sqlite::memory:"),
-        ("JWT_SECRET", "test-jwt-secret-must-be-at-least-32-bytes-long!!"),
-        ("CRYPTO_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+        (
+            "JWT_SECRET",
+            "test-jwt-secret-must-be-at-least-32-bytes-long!!",
+        ),
+        (
+            "CRYPTO_ENCRYPTION_KEY",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        ),
         ("PICSOU_OS_KEYSTORE", "off"),
     ]);
     let mut config = Config::load(&env).expect("test config");
@@ -146,7 +152,11 @@ async fn req_json(
     } else {
         Body::empty()
     };
-    let resp = app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+    let resp = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
     let status = resp.status();
     let bytes = http_body_util::BodyExt::collect(resp.into_body())
         .await
@@ -155,7 +165,8 @@ async fn req_json(
     let val = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, val)
 }
@@ -182,7 +193,14 @@ async fn all_roadmap_endpoints_execute_cleanly_on_sqlite() {
     assert_eq!(st, StatusCode::NO_CONTENT);
 
     // 2. Contribution Limits + presets
-    let (st, presets) = req_json(&app, Method::GET, "/api/contribution-limits/presets", &cookie, None).await;
+    let (st, presets) = req_json(
+        &app,
+        Method::GET,
+        "/api/contribution-limits/presets",
+        &cookie,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert!(presets.as_array().unwrap().len() >= 5);
 
@@ -221,7 +239,14 @@ async fn all_roadmap_endpoints_execute_cleanly_on_sqlite() {
     assert_eq!(rebal["rows"].as_array().unwrap().len(), 5);
 
     // 4. Performance TWR/MWR + Benchmarks
-    let (st, perf) = req_json(&app, Method::GET, "/api/wealth/performance?range=1Y", &cookie, None).await;
+    let (st, perf) = req_json(
+        &app,
+        Method::GET,
+        "/api/wealth/performance?range=1Y",
+        &cookie,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "perf: {perf}");
     assert_eq!(perf["series"].as_array().unwrap().len(), 2);
 
@@ -296,7 +321,14 @@ async fn all_roadmap_endpoints_execute_cleanly_on_sqlite() {
     assert_eq!(taxes[0]["totalClassifiedEur"], json!(25000.0));
 
     // 8. Consolidated Income
-    let (st, inc) = req_json(&app, Method::GET, "/api/wealth/income?year=2026", &cookie, None).await;
+    let (st, inc) = req_json(
+        &app,
+        Method::GET,
+        "/api/wealth/income?year=2026",
+        &cookie,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "income: {inc}");
     assert_eq!(inc["totalEur"], json!(120.5));
 
@@ -412,11 +444,25 @@ async fn all_roadmap_endpoints_execute_cleanly_on_sqlite() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(csv_map["suggestedMapping"]["amount"], json!(2));
 
-    let (st, catalog) = req_json(&app, Method::GET, "/api/market/search?q=LU1681043599", &cookie, None).await;
+    let (st, catalog) = req_json(
+        &app,
+        Method::GET,
+        "/api/market/search?q=LU1681043599",
+        &cookie,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(catalog[0]["ticker"], json!("CW8.PA"));
 
-    let (st, sec) = req_json(&app, Method::GET, "/api/backup/storage-security", &cookie, None).await;
+    let (st, sec) = req_json(
+        &app,
+        Method::GET,
+        "/api/backup/storage-security",
+        &cookie,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(sec["engine"], json!("sqlite"));
 }

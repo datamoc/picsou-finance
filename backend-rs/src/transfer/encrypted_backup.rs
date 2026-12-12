@@ -135,7 +135,8 @@ pub fn decrypt_backup_bytes(
     let mut key = [0u8; 32];
     pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, iterations, &mut key);
 
-    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| BackupCryptoError::DecryptionFailed)?;
+    let cipher =
+        Aes256Gcm::new_from_slice(&key).map_err(|_| BackupCryptoError::DecryptionFailed)?;
     let nonce = Nonce::try_from(nonce_bytes).map_err(|_| BackupCryptoError::InvalidFormat)?;
     let compressed = cipher
         .decrypt(
@@ -171,8 +172,7 @@ async fn storage_security(
     _auth: Auth,
 ) -> AppResult<axum::Json<StorageSecurityResponse>> {
     let vault_mode = std::env::var("PICSOU_DB_ENCRYPTION").unwrap_or_else(|_| "off".to_owned());
-    let os_keystore_mode =
-        std::env::var("PICSOU_OS_KEYSTORE").unwrap_or_else(|_| "off".to_owned());
+    let os_keystore_mode = std::env::var("PICSOU_OS_KEYSTORE").unwrap_or_else(|_| "off".to_owned());
     let (engine, db_path, vault_present) = match &state.db {
         crate::db::Db::Sqlite(sq) => {
             let path = sq.file_path().map(std::path::Path::to_path_buf);
@@ -219,16 +219,11 @@ async fn snapshot_sqlite_bytes(state: &AppState) -> AppResult<Vec<u8>> {
         ));
     };
 
-    let tmp_path = std::env::temp_dir().join(format!(
-        "picsou-backup-{}.db",
-        uuid::Uuid::new_v4()
-    ));
+    let tmp_path = std::env::temp_dir().join(format!("picsou-backup-{}.db", uuid::Uuid::new_v4()));
     let tmp_for_sql = tmp_path.clone();
 
     sq.interact(move |conn| {
-        let escaped = tmp_for_sql
-            .to_string_lossy()
-            .replace('\'', "''");
+        let escaped = tmp_for_sql.to_string_lossy().replace('\'', "''");
         conn.execute(&format!("VACUUM INTO '{escaped}'"), [])?;
         Ok(())
     })
@@ -250,10 +245,11 @@ async fn export_encrypted_backup(
     }
     let snapshot = snapshot_sqlite_bytes(&state).await?;
     let passphrase = req.passphrase;
-    let encrypted = tokio::task::spawn_blocking(move || encrypt_backup_bytes(&snapshot, &passphrase))
-        .await
-        .map_err(|e| AppError::internal(format!("Backup encryption task failed: {e}")))?
-        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let encrypted =
+        tokio::task::spawn_blocking(move || encrypt_backup_bytes(&snapshot, &passphrase))
+            .await
+            .map_err(|e| AppError::internal(format!("Backup encryption task failed: {e}")))?
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
 
     let ts = state.clock.now().format("%Y%m%d-%H%M%S");
     let filename = format!("picsou-backup-{ts}.picsou-backup");
@@ -290,11 +286,11 @@ fn inspect_sqlite_bytes(bytes: &[u8]) -> Result<BackupInspection, AppError> {
     std::fs::write(&tmp, bytes)
         .map_err(|e| AppError::internal(format!("Failed to stage verification file: {e}")))?;
     let res = (|| -> Result<BackupInspection, AppError> {
-        let conn = rusqlite::Connection::open_with_flags(
-            &tmp,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(|e| AppError::BadRequest(format!("Backup database could not be opened: {e}")))?;
+        let conn =
+            rusqlite::Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(|e| {
+                    AppError::BadRequest(format!("Backup database could not be opened: {e}"))
+                })?;
         let integrity: String = conn
             .query_row("PRAGMA integrity_check", [], |r| r.get(0))
             .unwrap_or_else(|_| "error".to_owned());
@@ -306,7 +302,9 @@ fn inspect_sqlite_bytes(bytes: &[u8]) -> Result<BackupInspection, AppError> {
             )
             .unwrap_or(0);
         let migration_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM picsou_sqlite_migrations", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM picsou_sqlite_migrations", [], |r| {
+                r.get(0)
+            })
             .unwrap_or(0);
         Ok(BackupInspection {
             valid: integrity == "ok",

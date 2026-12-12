@@ -13,7 +13,6 @@ use super::math::{jmax, jmin, percent_of, rounded_int, scale2};
 use super::property::visible_property_debt;
 use super::targets::{AllocationProfile, profile_for};
 use crate::accounts::classification::overrides_of;
-use crate::accounts::holdings::holdings_of;
 use crate::accounts::tracked_fund;
 use crate::error::AppResult;
 use crate::ledger::access::{self, weigh};
@@ -21,7 +20,7 @@ use crate::ledger::decimal::{HALF_UP, divide, set_scale};
 use crate::ledger::model::{AccountType, WealthTier};
 use crate::ledger::prices::{PriceRead, registered_coins};
 use crate::ledger::sync_values::java_is_blank;
-use crate::ledger::{holdings, valuation};
+use crate::ledger::valuation::{self, ValuationBatch};
 
 const SCALE: u32 = 8;
 
@@ -158,7 +157,6 @@ struct Tally {
 pub async fn pyramid(
     conn: &mut DbHandle<'_>,
     prices: &dyn PriceRead,
-    logos: &dyn crate::accounts::positions::CryptoLogoRead,
     member_id: i64,
     today: NaiveDate,
 ) -> AppResult<WealthPyramidResponse> {
@@ -169,6 +167,8 @@ pub async fn pyramid(
         .filter(|a| !a.hidden)
         .collect();
     let shares = access::shares_for(&mut *conn, &accounts, member_id).await?;
+    let batch = ValuationBatch::load(&mut *conn, &accounts).await?;
+    valuation::prefetch_batch(prices, &accounts, &batch, today).await;
     let profile = profile_for(&mut *conn, member_id).await?;
     let classifications = overrides_of(&mut *conn, member_id).await?;
     let overrides: HashMap<String, WealthTier> = classifications
@@ -177,6 +177,23 @@ pub async fn pyramid(
         .collect();
     // An account holding one declared fund, without lines, counts in that fund's tier.
     let tracked = tracked_fund::keys(&mut *conn, &accounts.iter().collect::<Vec<_>>()).await?;
+    let all_line_tickers: BTreeSet<String> = accounts
+        .iter()
+        .filter(|a| {
+            !a.account_type.is_liability()
+                && a.account_type != AccountType::PeerLoan
+                && a.parent_account_id.is_none()
+        })
+        .filter_map(|a| batch.holdings.get(&a.id))
+        .flatten()
+        .filter(|h| !java_is_blank(&h.ticker))
+        .map(|h| h.ticker.to_uppercase())
+        .collect();
+    let coins = if all_line_tickers.is_empty() {
+        BTreeSet::new()
+    } else {
+        registered_coins(&mut *conn, &all_line_tickers).await?
+    };
 
     let mut tally = Tally::default();
     for account in &accounts {
@@ -192,12 +209,17 @@ pub async fn pyramid(
         let account_tier = WealthTier::of(account.account_type);
         let uninvested_tier = WealthTier::of_uninvested(account.account_type);
         let current_account = account.account_type == AccountType::Checking;
-        let live = valuation::valuation(&mut *conn, prices, account, today)
-            .await?
-            .live_eur;
-        let account_total = weigh(live, share);
+        let lines = batch
+            .holdings
+            .get(&account.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
 
-        if !holdings::exists_for_readable_account(&mut *conn, account.id, member_id).await? {
+        if lines.is_empty() {
+            let live = valuation::valuation_from_batch(prices, account, &batch, today)
+                .await
+                .live_eur;
+            let account_total = weigh(live, share);
             if let Some(key) = tracked.get(&account.id)
                 && let Some(mix) = classifications.get(key).and_then(|c| c.complex_mix())
             {
@@ -238,26 +260,22 @@ pub async fn pyramid(
             continue;
         }
 
-        // The wrapper does not determine the asset: split line by line, then reconcile.
-        let lines = holdings_of(&mut *conn, prices, logos, account, today).await?;
-        let line_tickers: BTreeSet<String> = lines
-            .iter()
-            .filter(|l| !java_is_blank(&l.ticker))
-            .map(|l| l.ticker.to_uppercase())
-            .collect();
-        let coins = if line_tickers.is_empty() {
-            BTreeSet::new()
-        } else {
-            registered_coins(&mut *conn, &line_tickers).await?
-        };
+        // The wrapper does not determine the asset: fetch quotes once, value the account and
+        // each line without triggering logo lookups, then reconcile.
+        let quotes = valuation::quotes_for(prices, account, lines, today).await;
+        let live = valuation::valuation_with_quotes(prices, account, lines, &quotes)
+            .await
+            .live_eur;
+        let account_total = weigh(live, share);
         let mut per_tier: [Option<Decimal>; TIER_COUNT] = [None; TIER_COUNT];
         let mut lines_total = Decimal::ZERO;
-        for line in &lines {
-            let Some(current) = line.current_value_eur else {
+        for holding in lines {
+            let valued = valuation::value_holding(account, holding, &quotes);
+            let Some(current) = valued.current_value_eur else {
                 continue;
             };
             let value = weigh(current, share);
-            let upper = line.ticker.to_uppercase();
+            let upper = holding.ticker.to_uppercase();
             if let Some(mix) = classifications.get(&upper).and_then(|c| c.complex_mix()) {
                 for (tier, part) in split_by_mix(value, mix) {
                     if part.is_zero() {
@@ -270,8 +288,8 @@ pub async fn pyramid(
                 continue;
             }
             let tier = tier_for(
-                &line.ticker,
-                line.provider_wealth_tier,
+                &holding.ticker,
+                holding.provider_wealth_tier,
                 account_tier,
                 &overrides,
                 &coins,
@@ -311,7 +329,10 @@ pub async fn pyramid(
     }
 
     // Property net of its mortgage, physical and paper alike, visible accounts only.
-    let property = visible_property_debt(&mut *conn, prices, member_id, today).await?;
+    let property = visible_property_debt(
+        &mut *conn, prices, &accounts, &shares, &batch, member_id, today,
+    )
+    .await?;
     let property_debt = property.outstanding + property.paper;
     if property_debt > Decimal::ZERO {
         tally.total_assets -= property_debt;
@@ -614,7 +635,11 @@ mod tests {
         // Non-divisible amount (100 / 3) with 0% cash must keep cash exactly zero.
         let parts2 = split_by_mix(
             Decimal::new(100_00, 2),
-            (Decimal::new(33_33, 2), Decimal::new(66_67, 2), Decimal::ZERO),
+            (
+                Decimal::new(33_33, 2),
+                Decimal::new(66_67, 2),
+                Decimal::ZERO,
+            ),
         );
         assert_eq!(parts2[2], (WealthTier::SafetyNet, Decimal::ZERO));
         assert_eq!(parts2[0].1 + parts2[1].1, Decimal::new(100_00, 2));

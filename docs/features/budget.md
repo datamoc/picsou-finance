@@ -1,6 +1,6 @@
 # Feature: Budget & Cashflow
 
-> Last updated: 2026-11-20
+> Last updated: 2026-12-02
 
 ## Context
 
@@ -34,9 +34,62 @@ aggregations over the `transaction` table sliced by the **pay cycle** and the ca
 cashflow, allocation, recurring-detection and categorisation query in `TransactionRepository`,
 like hidden accounts, and the essential-expense estimator never matches one as the other leg of
 a transfer (it reads every row of the window itself, so it skips them explicitly). They move money inside an investment wrapper (a CORUM Life coupon, fee or
-switch, see [CORUM Life](./corum-life.md#operations)) and show on their account page only. A
+switch, see [CORUM Life](./corum-life.md#operations)), or repeat on an immediate-debit card a
+purchase its current account already counts (#667, see
+[Bank sync](./bank-sync.md#account-type-detection)), or are the bank's PayPal Europe debit or
+credit for a PayPal row (#1160, below), and show on their account page only. A
 CORUM Life *payment* is not neutral: it is a `TRANSFER` (`investissement`) row and counts as a
 contribution.
+
+**PayPal copies** (`ledger::paypal`, #1160): a PayPal purchase funded from a bank account is a row
+on the PayPal account, naming the merchant, and a `PRLV SEPA PayPal Europe …` debit on the current
+account 0 to 5 days later; a refund, a PayPal credit following a debit of the same amount on the
+same PayPal account by up to 180 days (PayPal's buyer protection), is a `VIR SEPA PayPal Europe …`
+credit. Nothing but the amount,
+the currency and the date ties them. Whenever `transfers::after_import` runs (after a sync, before and
+after transfer pairing), a synced row of a visible `CHECKING` account whose label reads
+`PAYPAL EUROPE`, spaces and punctuation aside, leaves the budget when it and a row of a visible
+account whose provider is `PayPal` (an Enable Banking connection) have the same currency and
+signed amount, 0 to 5 days apart, and are each other's single candidate. The pass owns the flag on
+those bank rows and recomputes it both ways over the last 90 days, or the whole history before the
+rules and before and after the pairing of `POST /api/categorization-rules/recategorize`, so a bank row whose PayPal row
+is gone, or whose PayPal account is hidden, counts again from the next sync. Never left out:
+- a bank PayPal debit with no PayPal row (a PayPal account not linked here);
+- the bank credit for money received on PayPal and withdrawn: a PayPal credit followed within 3
+  days by another debit of the same amount on its account is no refund (a debit the same day is
+  its purchase only when there is no earlier one and it has its bank copy), so the withdrawal
+  stays to transfer pairing;
+- a bank row in a transfer category, as a top-up of the PayPal balance already paired;
+- a bank row typed or categorised by hand (it still makes a match ambiguous): a hand
+  categorisation is how a wrong match is put back, at the next sync.
+
+A PayPal row in a transfer category takes no part: a withdrawal, or a row transfer pairing took
+first, as when a bank's refund credit syncs before the PayPal refund and pairs with the purchase.
+The pass runs again after transfer pairing, in `after_import` and in recategorize, so such a purchase's bank debit
+counts from that same run. Enable Banking's PayPal feed holds no row for the bank funding of a
+purchase, only the purchase and its refund. The pass owns the flag on the bank rows it reads, whatever set it; nothing else sets it on
+synced `CHECKING` rows.
+
+Known gaps:
+- Two identical purchases a few days apart stay counted twice, and so do partial refunds and
+  debits categorised by hand before this pass existed.
+- Amounts that match by coincidence: a PayPal row paid from the PayPal balance can take out a
+  genuine debit of the same amount from an unlinked PayPal account, which then counts nowhere;
+  money received that repays a purchase of the same amount, withdrawn more than 3 days later,
+  reads as a refund, so the withdrawal counts as spending; a top-up of the PayPal balance booked 0 to 5
+  days after a purchase of the same amount, both synced at once, takes out the top-up's debit, so
+  the top-up counts as income; a refund followed within 3 days by a new purchase of the same
+  amount reads as a withdrawal, so its bank credit counts as income. A refund more than 180 days
+  after its purchase counts as income.
+- A bank that names PayPal only as the creditor, not in the label, is not recognised.
+- A sync processes only the last 90 days: older rows stay counted twice until a recategorize, and
+  hiding or deleting the PayPal account brings back only the last 90 days of its debits.
+- A PayPal purchase categorised by hand as a transfer gives its bank debit back at the next sync,
+  or the next recategorize when it is older than 90 days; until then it counts nowhere.
+- A connection linked for the first time is processed at its next sync.
+- A bank account retyped from `CHECKING` keeps the flags the pass last set; a PayPal account
+  retyped from `CHECKING` still pairs, but its purchases leave the expense analysis, which reads
+  `CHECKING` accounts only. The accounts of two members are never paired.
 
 ### Information architecture (`/budget/*`)
 
@@ -82,20 +135,28 @@ The pipeline for one transaction is `CategorizationService.autoCategorize`:
    KB is consulted directly in memory, so a member who never wrote a rule is still fully
    categorized.
 
-`recategorizeUncategorized(member)` re-runs the whole pipeline over everything still uncategorized
-— useful after a new rule, a fresh sync, or a **KB version bump** (`budget_settings.kb_version`).
-It deliberately has no empty-rules early-out: the brand KB alone categorizes a rule-less member.
+`recategorizeUncategorized(member)` (`POST /api/categorization-rules/recategorize`) re-runs the
+whole pipeline over everything still uncategorized — useful after a new rule, a fresh sync, or a
+**KB version bump** (`budget_settings.kb_version`). It deliberately has no empty-rules early-out:
+the brand KB alone categorizes a rule-less member. Because `enrich` runs on every uncategorized
+row and dirty rows are persisted even when no category is assigned, running recategorization also
+recomputes stale `merchant_label` and `merchant_brand_id` values after a normalizer fix (such as
+masked card numbers in #827) without needing a database migration; already-categorized rows are
+left untouched.
 
 ### Merchant normalization & the knowledge base
 
 - **`MerchantNormalizer`** (`backend-rs/src/ledger/merchants.rs`) — a **pure, static,
   Spring-free** class, the single piece of intelligence behind clean names *and* brand matching.
-  `normalize(counterparty, description)` strips the payment-processor wrapper (`PAYPAL *…`,
-  `SUMUP *…` — keep what follows the last `*`), leading transaction-type noise (`CB`, `ACHAT`,
-  `PRLV SEPA`, `VIREMENT`…), card/reference digit runs, date fragments and stray punctuation, then
-  drops known glued processor prefixes (such as Lemonway's `LMW` in `LMWSNCF CONNECT`) when they
-  start the first word and are immediately followed by at least three letters, and finally
-  title-cases the result. `matchKey(label)` produces a lower-cased, **accent-stripped**,
+  `normalize(counterparty, description)` removes masked card numbers (e.g. `123456******7`)
+  before stripping the payment-processor wrapper (`PAYPAL *…`, `SUMUP *…` — keep what follows the
+  last `*`) so a masked PAN's final `*` is not mistaken for a processor separator, then removes
+  leading transaction-type noise (`CB`, `ACHAT`, `PRLV SEPA`, `VIREMENT`…), card/reference digit
+  runs, date fragments and stray punctuation, drops known glued processor prefixes (such as
+  Lemonway's `LMW` in `LMWSNCF CONNECT`) when they start the first word and are immediately
+  followed by at least three letters, and finally title-cases the result. Only two or more digits
+  followed by two or more `*` count as a masked card number, so `****1234` and `Top-up by *6960`
+  keep their shape. `matchKey(label)` produces a lower-cased, **accent-stripped**,
   whitespace-collapsed key so matching never depends on casing or accents
   (`MCDONALD'S → mcdonalds`). 100% unit-tested in isolation.
 - **`MerchantKnowledgeBase`** (`backend-rs/src/ledger/merchants.rs`, `@Component`) — loads
@@ -362,9 +423,12 @@ silently**, with a safety net so silent ≠ unexplained.
 
 ### Opt-in brand logos (M5)
 
-Logos are a purely cosmetic, **off-by-default** layer over the offline `MerchantAvatar` monogram —
-they **never feed categorization** (ADR [2026-06-09](../decisions/2026-06-09-merchant-kb-and-budget-ia.md)).
-When a member flips `budget_settings.logo_fetch_enabled`, `MerchantAvatar` points its `<img>` at the
+Logos are a purely cosmetic, **off-by-default** layer over the offline `MerchantAvatar` monogram and
+bank institution icons — they **never feed categorization** (ADR
+[2026-06-09](../decisions/2026-06-09-merchant-kb-and-budget-ia.md)). The switch is surfaced in both
+**Settings → Appearance** and **Budget → Manage** because the same `budget_settings.logo_fetch_enabled`
+flag governs both merchant logos and bank/institution logos. When a member flips
+`budget_settings.logo_fetch_enabled`, `MerchantAvatar` points its `<img>` at the
 proxy and still falls back to the monogram on any load error, so a disabled or broken proxy is
 visually indistinguishable from "this brand has no logo".
 
@@ -434,6 +498,7 @@ overlap guard added in M4): `Budget.java` + `BudgetService` + `BudgetController`
 `budget-meta.ts` (runtime/activity lookups); `lib/bank-label.ts` (display-only label cleanup);
 `features/budget/{api,hooks}.ts` (TanStack Query, cascade invalidations rooted at `['budget']`);
 `components/shared/{MerchantAvatar,CashflowSankey,FlowBars,flow-utils}.ts(x)`;
+`pages/settings/SettingsPage.tsx` (Appearance brand & bank logos switch);
 `types/api.ts`; demo mocks in `demo/data/budget.ts` + `demo/index.ts`.
 
 ### Flow
@@ -474,6 +539,7 @@ Enable Banking sync ─▶ SyncService.fetchTransactions ─▶ dedup ─▶ per
 
 ## Gotchas / Pitfalls
 
+- **Budgets are in euros.** A transaction in another currency (SimpleFIN, a manual or imported row) is converted with the current EUR rate before any envelope, cashflow, flow, spending, allocation or recurring-detection total (`budget::repo::amounts_in_eur`, and per-currency SQL sums for envelopes). Without a rate the amount stays unconverted and is logged, like every other ledger total.
 - **Lazy seeding writes from a read path — the read method must be writable.**
   `CategoryService.findAll`/`ensureSeeded` and `BudgetSettingsService.get` create default rows on
   first access. The services are `@Transactional(readOnly = true)` at class level, and the seed

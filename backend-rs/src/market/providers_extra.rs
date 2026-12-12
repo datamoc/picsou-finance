@@ -46,9 +46,7 @@ impl ExtraQuoteProviders {
             return None;
         }
 
-        if is_isin(&clean)
-            && self.breaker.allow_request("boerse_frankfurt")
-        {
+        if is_isin(&clean) && self.breaker.allow_request("boerse_frankfurt") {
             match self.fetch_boerse_frankfurt(&clean).await {
                 Some(price) => {
                     self.breaker.record_success("boerse_frankfurt");
@@ -98,9 +96,7 @@ impl ExtraQuoteProviders {
     }
 
     async fn fetch_eodhd(&self, symbol: &str, api_key: &str) -> Option<Decimal> {
-        let url = format!(
-            "https://eodhd.com/api/real-time/{symbol}?api_token={api_key}&fmt=json"
-        );
+        let url = format!("https://eodhd.com/api/real-time/{symbol}?api_token={api_key}&fmt=json");
         let resp = self.http.get(&url).timeout(TIMEOUT).send().await.ok()?;
         if !resp.status().is_success() {
             return None;

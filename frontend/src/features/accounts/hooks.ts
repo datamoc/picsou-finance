@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useBudgetSettings } from '@/features/budget/hooks'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
 import { useInvalidatingMutation } from '@/hooks/use-invalidating-mutation'
 import { accountsApi, realEstateApi } from './api'
 import type { AccountRequest, Account, DebtRequest, HoldingResponse, OwnershipRequest, RealEstateMetadataRequest, ScpiPositionRequest, ScpiProvider, TransactionImportRequest, TransactionRequest } from '@/types/api'
@@ -48,6 +49,41 @@ export interface PortfolioLine {
   priceStale?: boolean
 }
 
+/** Maps a single account holding row into the PortfolioLine shape expected by HoldingDetailSheet. */
+export function holdingToPortfolioLine(
+  holding: HoldingResponse,
+  account: Pick<Account, 'id' | 'name' | 'type' | 'color'>,
+): PortfolioLine {
+  // Never multiply an unqualified non-EUR native quote as EUR (see docs/features/live-prices-holdings.md).
+  const valueEur = holding.currentValueEur ?? (
+    holding.currentPrice != null && holding.quoteCurrency === 'EUR'
+      ? holding.currentPrice * holding.quantity
+      : 0
+  )
+  return {
+    id: `${account.id}-${holding.ticker}`,
+    name: holding.name ?? holding.ticker,
+    ticker: holding.ticker,
+    isin: holding.isin ?? null,
+    logoUrl: holding.logoUrl,
+    logoUrlDark: holding.logoUrlDark ?? null,
+    quantity: holding.quantity,
+    accountId: account.id,
+    accountName: account.name,
+    accountType: account.type,
+    accountColor: account.color,
+    valueEur,
+    costBasisEur: holding.costBasisEur,
+    averageBuyIn: holding.averageBuyIn,
+    quoteCurrency: holding.quoteCurrency ?? null,
+    pnlEur: holding.pnlEur,
+    pnlPercent: holding.pnlPercent,
+    priceUpdatedAt: holding.priceUpdatedAt,
+    priceAsOf: holding.priceAsOf ?? null,
+    priceStale: holding.priceStale ?? false,
+  }
+}
+
 
 // Single source of truth: recompute the (value, cost, pnl, pct) trio from a live price.
 // Keeps all four derived numbers consistent with the same price snapshot.
@@ -71,6 +107,16 @@ function recomputeWithLivePrice(
 // at the share price of the stock trading under the same symbol.
 function takesGenericQuotes(accountType: Account['type']): boolean {
   return accountType !== 'CRYPTO'
+}
+
+// Whether a line is repriced through its ticker's generic quote. A non-crypto line with an ISIN
+// never is (#706): its ticker may be another listing of the same fund (#683), so the backend's
+// ISIN or bank value stands. Mirrors the backend rule in ledger::valuation.
+function isPricedByTicker(line: { accountType: Account['type']; ticker?: string | null; isin?: string | null }): boolean {
+  return takesGenericQuotes(line.accountType)
+    && !line.isin
+    && line.ticker != null
+    && line.ticker !== 'EUR'
 }
 
 const HOLDING_VALUE_FIELDS: readonly (keyof HoldingResponse)[] = [
@@ -157,43 +203,53 @@ export function usePortfolio() {
   const query = useQuery({
     queryKey: ['accounts', 'portfolio'],
     queryFn: async (): Promise<PortfolioLine[]> => {
-      const accounts = await accountsApi.list()
+      // Share the ['accounts'] query cache/in-flight request with useAccounts() (e.g.
+      // FavouriteAccounts on Dashboard) instead of issuing a second parallel GET /api/accounts,
+      // while still refreshing stale data on the 2-minute portfolio poll.
+      const accounts = await queryClient.fetchQuery({
+        queryKey: ['accounts'],
+        queryFn: accountsApi.list,
+        staleTime: QUERY_STALE_TIMES.accounts,
+        retry: false,
+      })
       const lines: PortfolioLine[] = []
 
-      // Accounts with holdings — expand each holding as a line
+      // Accounts with holdings — expand each holding as a line in one batched request.
       const holdingAccounts = accounts.filter(a => HOLDING_ACCOUNT_TYPES.includes(a.type))
-      // No per-account catch: dropping a failed account's holdings silently understated
+      // No partial fallback: dropping a failed account's holdings silently understated
       // every total built from these lines (portfolio value, allocation, P&L) with nothing
-      // on screen saying so. A failure now rejects the query and the surfaces render their
+      // on screen saying so. A failure rejects the query and the surfaces render their
       // error state instead of a plausible-looking wrong number.
-      const holdingResults = await Promise.all(
-        holdingAccounts.map(async (account): Promise<PortfolioLine[]> => {
-          const holdings = await accountsApi.holdings(account.id)
-          return holdings.map(h => ({
-            id: `${account.id}-${h.ticker}`,
-            name: h.name ?? h.ticker,
-            ticker: h.ticker,
-            isin: h.isin ?? null,
-            logoUrl: h.logoUrl,
-            logoUrlDark: h.logoUrlDark,
-            quantity: h.quantity,
-            accountId: account.id,
-            accountName: account.name,
-            accountType: account.type,
-            accountColor: account.color,
-            valueEur: h.currentValueEur ?? 0,
-            costBasisEur: h.costBasisEur,
-            averageBuyIn: h.averageBuyIn,
-            quoteCurrency: h.quoteCurrency ?? null,
-            pnlEur: h.pnlEur,
-            pnlPercent: h.pnlPercent,
-            priceUpdatedAt: h.priceUpdatedAt,
-            priceAsOf: h.priceAsOf ?? null,
-            priceStale: h.priceStale ?? false,
-          }))
-        }),
-      )
-      lines.push(...holdingResults.flat())
+      if (holdingAccounts.length > 0) {
+        const holdingsByAccount = await accountsApi.holdingsBatch(holdingAccounts.map(a => a.id))
+        for (const account of holdingAccounts) {
+          const holdings = holdingsByAccount[String(account.id)] ?? []
+          for (const h of holdings) {
+            lines.push({
+              id: `${account.id}-${h.ticker}`,
+              name: h.name ?? h.ticker,
+              ticker: h.ticker,
+              isin: h.isin ?? null,
+              logoUrl: h.logoUrl,
+              logoUrlDark: h.logoUrlDark,
+              quantity: h.quantity,
+              accountId: account.id,
+              accountName: account.name,
+              accountType: account.type,
+              accountColor: account.color,
+              valueEur: h.currentValueEur ?? 0,
+              costBasisEur: h.costBasisEur,
+              averageBuyIn: h.averageBuyIn,
+              quoteCurrency: h.quoteCurrency ?? null,
+              pnlEur: h.pnlEur,
+              pnlPercent: h.pnlPercent,
+              priceUpdatedAt: h.priceUpdatedAt,
+              priceAsOf: h.priceAsOf ?? null,
+              priceStale: h.priceStale ?? false,
+            })
+          }
+        }
+      }
 
       // PER accounts, and synced BPCE insurer assurance vie contracts, keep the euro-fund
       // balance separately from their account total. Do not use currentBalanceEur here: it
@@ -223,9 +279,9 @@ export function usePortfolio() {
 
       // Fetch live prices for all tickers
       const allTickers = [...new Set(lines
-        .filter(l => takesGenericQuotes(l.accountType))
+        .filter(isPricedByTicker)
         .map(l => l.ticker)
-        .filter((t): t is string => t != null && t !== 'EUR'))]
+        .filter((t): t is string => t != null))]
       let livePrices: Record<string, number> = {}
       if (allTickers.length > 0) {
         try {
@@ -235,7 +291,7 @@ export function usePortfolio() {
 
       const now = new Date().toISOString()
       const enriched = lines.map(l => {
-        if (!l.ticker || l.ticker === 'EUR' || !takesGenericQuotes(l.accountType)) return l
+        if (!l.ticker || !isPricedByTicker(l)) return l
         const livePrice = livePrices[l.ticker]
         if (livePrice == null) return l // keep backend priceUpdatedAt
         const recomputed = recomputeWithLivePrice(
@@ -354,12 +410,45 @@ export function useAccountTree(accounts: Account[] | undefined): AccountTree {
   }, [accounts])
 }
 
+const isValidAccountId = (id: number): boolean => Number.isFinite(id) && id > 0
+
+export const scpiFundsKey = ['scpi-funds'] as const
+
+const ACCOUNT_VALUE_VIEWS = [
+  ['accounts'],
+  ['dashboard'],
+  ['history'],
+  ['pnl'],
+  ['net-worth-intraday'],
+  ['analysis'],
+  ['goals'],
+] as const satisfies readonly QueryKey[]
+
+const HOLDING_VIEWS = [
+  ...ACCOUNT_VALUE_VIEWS,
+  ['dividends'],
+] as const satisfies readonly QueryKey[]
+
+const TRANSACTION_VIEWS = [
+  ...HOLDING_VIEWS,
+  ['budget'],
+] as const satisfies readonly QueryKey[]
+
+const ACCOUNT_LIFECYCLE_VIEWS = [
+  ...TRANSACTION_VIEWS,
+  ['real-estate'],
+  scpiFundsKey,
+  ['peer-loans', 'open'],
+  ['peer-loans', 'overview'],
+  ['sync'],
+] as const satisfies readonly QueryKey[]
+
 export function useAccount(id: number) {
   return useQuery({
     queryKey: ['accounts', id],
     queryFn: () => accountsApi.get(id),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: !!id,
+    enabled: isValidAccountId(id),
   })
 }
 
@@ -391,14 +480,16 @@ export function usePreciousMetals(enabled: boolean) {
   })
 }
 
-export function useAccountPositions(id: number) {
+export function useAccountPositions(id: number, enabled = true) {
   return useQuery({
     queryKey: ['accounts', id, 'positions'],
     queryFn: () => accountsApi.positions(id),
+    staleTime: QUERY_STALE_TIMES.accountDetail,
+    enabled: enabled && isValidAccountId(id),
   })
 }
 
-export function useHoldingsWithLivePrices(id: number) {
+export function useHoldingsWithLivePrices(id: number, enabled = true) {
   const queryClient = useQueryClient()
   const previousHoldings = useRef<{ accountId: number; holdings: HoldingResponse[] } | undefined>(undefined)
   const query = useQuery({
@@ -408,14 +499,15 @@ export function useHoldingsWithLivePrices(id: number) {
         accountsApi.holdings(id),
         queryClient.ensureQueryData({ queryKey: ['accounts', id], queryFn: () => accountsApi.get(id) }),
       ])
-      if (holdings.length === 0 || !takesGenericQuotes(account.type)) return holdings
+      const pricedByTicker = (h: HoldingResponse) => isPricedByTicker({ accountType: account.type, ...h })
+      const tickers = [...new Set(holdings.filter(pricedByTicker).map(h => h.ticker))]
+      if (tickers.length === 0) return holdings
 
-      const tickers = [...new Set(holdings.map(h => h.ticker))]
       try {
         const livePrices = await accountsApi.prices(tickers)
         const now = new Date().toISOString()
         return holdings.map(h => {
-          const livePrice = livePrices[h.ticker]
+          const livePrice = pricedByTicker(h) ? livePrices[h.ticker] : undefined
           if (livePrice == null) return h // keep backend priceUpdatedAt
           const recomputed = recomputeWithLivePrice(
             { quantity: h.quantity, costBasisEur: h.costBasisEur },
@@ -438,7 +530,7 @@ export function useHoldingsWithLivePrices(id: number) {
     staleTime: QUERY_STALE_TIMES.accountDetail,
     // Same rationale as usePortfolio: the "live" dot must not outlive the data.
     refetchInterval: QUERY_STALE_TIMES.accountDetail,
-    enabled: !!id,
+    enabled: enabled && isValidAccountId(id),
   })
 
   useEffect(() => {
@@ -469,7 +561,7 @@ export function useAccountTransactions(id: number) {
     queryKey: ['accounts', id, 'transactions'],
     queryFn: () => accountsApi.transactions(id),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: !!id,
+    enabled: isValidAccountId(id),
   })
 }
 
@@ -478,14 +570,19 @@ export function useAccountHistory(id: number, from?: string) {
     queryKey: ['accounts', id, 'history', from],
     queryFn: () => accountsApi.history(id, from),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: !!id,
+    enabled: isValidAccountId(id),
   })
 }
 
 export function useCreateAccount() {
   return useInvalidatingMutation({
     mutationFn: (data: AccountRequest) => accountsApi.create(data),
-    invalidates: [['accounts'], ['dashboard']],
+    invalidates: [
+      ...ACCOUNT_VALUE_VIEWS,
+      ['real-estate'],
+      ['peer-loans', 'open'],
+      ['peer-loans', 'overview'],
+    ],
   })
 }
 
@@ -493,9 +590,8 @@ export function useUpdateAccount() {
   return useInvalidatingMutation({
     mutationFn: ({ id, data }: { id: number; data: AccountRequest }) => accountsApi.update(id, data),
     invalidates: (_data, variables) => [
-      ['accounts'],
-      ['dashboard'],
-      ['accounts', variables.id],
+      ...ACCOUNT_VALUE_VIEWS,
+      ['real-estate'],
       // Both payloads carry the account name, so a rename must refresh them too.
       ['peer-loan', variables.id],
       ['peer-loans', 'open'],
@@ -514,20 +610,31 @@ export function useAccountDeletionImpact(accountId: number | null) {
   return useQuery({
     queryKey: ['accounts', accountId, 'deletion-impact'],
     queryFn: () => accountsApi.deletionImpact(accountId!),
-    enabled: accountId !== null,
+    enabled: accountId !== null && isValidAccountId(accountId),
+  })
+}
+
+export const deletedAccountsKey = ['accounts', 'deleted'] as const
+
+export function useDeletedAccounts() {
+  return useQuery({
+    queryKey: deletedAccountsKey,
+    queryFn: accountsApi.listDeleted,
+    staleTime: QUERY_STALE_TIMES.accounts,
+  })
+}
+
+export function useRestoreAccount() {
+  return useInvalidatingMutation({
+    mutationFn: (id: number) => accountsApi.restore(id),
+    invalidates: ACCOUNT_LIFECYCLE_VIEWS,
   })
 }
 
 export function useDeleteAccount() {
   return useInvalidatingMutation({
     mutationFn: (id: number) => accountsApi.delete(id),
-    invalidates: [
-      ['accounts'],
-      ['dashboard'],
-      ['goals'],
-      ['peer-loans', 'open'],
-      ['peer-loans', 'overview'],
-    ],
+    invalidates: ACCOUNT_LIFECYCLE_VIEWS,
   })
 }
 
@@ -535,6 +642,15 @@ export function useSetListCollapsed() {
   return useInvalidatingMutation({
     mutationFn: ({ id, collapsed }: { id: number; collapsed: boolean }) =>
       accountsApi.setListCollapsed(id, collapsed),
+    invalidates: (_data, variables) => [['accounts'], ['accounts', variables.id]],
+    awaitRefresh: true,
+  })
+}
+
+export function useSetDashboardPinned() {
+  return useInvalidatingMutation({
+    mutationFn: ({ id, pinned }: { id: number; pinned: boolean }) =>
+      accountsApi.setDashboardPinned(id, pinned),
     invalidates: (_data, variables) => [['accounts'], ['accounts', variables.id]],
     awaitRefresh: true,
   })
@@ -554,7 +670,7 @@ export function useAddSnapshot() {
   return useInvalidatingMutation({
     mutationFn: ({ id, balance, date }: { id: number; balance: number; date: string }) =>
       accountsApi.addSnapshot(id, balance, date),
-    invalidates: (_, { id }) => [['accounts', id, 'history'], ['accounts', id]],
+    invalidates: ACCOUNT_VALUE_VIEWS,
   })
 }
 
@@ -562,16 +678,9 @@ export function useUpdateRealEstateMetadata() {
   return useInvalidatingMutation({
     mutationFn: ({ id, data }: { id: number; data: RealEstateMetadataRequest }) =>
       accountsApi.updateRealEstateMetadata(id, data),
-    invalidates: (_data, variables) => [
-      ['accounts'],
-      ['accounts', variables.id],
-      ['real-estate'],
-      ['dashboard'],
-    ],
+    invalidates: [...ACCOUNT_VALUE_VIEWS, ['real-estate']],
   })
 }
-
-export const scpiFundsKey = ['scpi-funds'] as const
 
 /** The funds CORUM and Sofidy syncs have seen, with the latest per-fund outcome. */
 export function useScpiFunds(enabled = true) {
@@ -599,6 +708,7 @@ export function useUpdateScpiPosition() {
       queryClient.invalidateQueries({ queryKey: ['real-estate'] })
       void invalidatePortfolioDependentQueries(queryClient, [variables.id])
       queryClient.invalidateQueries({ queryKey: ['analysis'] })
+      queryClient.invalidateQueries({ queryKey: ['goals'] })
       // The declared distribution and its frequency drive the SCPI dividend forecast.
       queryClient.invalidateQueries({ queryKey: ['dividends'] })
     },
@@ -610,9 +720,9 @@ export function useUpdateDebtMetadata() {
     mutationFn: ({ id, data }: { id: number; data: DebtRequest }) =>
       accountsApi.updateDebtMetadata(id, data),
     invalidates: (_data, variables) => [
-      ['accounts', variables.id],
+      ...ACCOUNT_VALUE_VIEWS,
+      ['real-estate'],
       ['loan-summary', variables.id],
-      ['dashboard'],
     ],
   })
 }
@@ -632,7 +742,7 @@ export function usePropertyValuations(accountId: number, enabled: boolean = true
     queryKey: ['real-estate', accountId, 'valuations'],
     queryFn: () => realEstateApi.valuations(accountId),
     staleTime: QUERY_STALE_TIMES.realEstate,
-    enabled: enabled && Number.isFinite(accountId),
+    enabled: enabled && isValidAccountId(accountId),
   })
 }
 
@@ -645,12 +755,7 @@ export function usePropertyValuations(accountId: number, enabled: boolean = true
 export function useRefreshValuation() {
   return useInvalidatingMutation({
     mutationFn: (id: number) => accountsApi.refreshValuation(id),
-    invalidates: (_data, id) => [
-      ['accounts'],
-      ['real-estate'],
-      ['dashboard'],
-      ['real-estate', id, 'valuations'],
-    ],
+    invalidates: [...ACCOUNT_VALUE_VIEWS, ['real-estate']],
   })
 }
 
@@ -659,7 +764,7 @@ export function useOwnership(id: number, enabled: boolean = true) {
     queryKey: ['accounts', id, 'ownership'],
     queryFn: () => accountsApi.ownership(id),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: enabled && Number.isFinite(id),
+    enabled: enabled && isValidAccountId(id),
   })
 }
 
@@ -669,12 +774,9 @@ export function useUpdateOwnership() {
     mutationFn: ({ id, data }: { id: number; data: OwnershipRequest }) =>
       accountsApi.updateOwnership(id, data),
     invalidates: (_data, variables) => [
-      ['accounts'],
-      ['accounts', variables.id, 'ownership'],
+      ...ACCOUNT_VALUE_VIEWS,
       ['loan-summary', variables.id],
       ['real-estate'],
-      ['dashboard'],
-      ['history'],
     ],
   })
 }
@@ -684,7 +786,7 @@ export function useLoanSummary(id: number, enabled: boolean = true) {
     queryKey: ['loan-summary', id],
     queryFn: () => accountsApi.loanSummary(id),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: enabled && Number.isFinite(id),
+    enabled: enabled && isValidAccountId(id),
   })
 }
 
@@ -692,32 +794,22 @@ export function useImportTRTransactions(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: (file: File) => accountsApi.importTRTransactions(accountId, file),
     // The CSV import creates transactions on multiple TR accounts (Cash, PEA, Titres),
-    // so we need to invalidate all account-level queries — not just the triggering account.
-    invalidates: [['accounts'], ['dashboard']],
+    // so we need to invalidate all account-level and derived queries — not just the triggering account.
+    invalidates: TRANSACTION_VIEWS,
   })
 }
 
 export function useAddTransaction(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: (data: TransactionRequest) => accountsApi.addTransaction(accountId, data),
-    invalidates: [
-      ['accounts', accountId, 'transactions'],
-      ['accounts', accountId, 'history'],
-      ['accounts', accountId],
-      ['dashboard'],
-    ],
+    invalidates: TRANSACTION_VIEWS,
   })
 }
 
 export function useDeleteTransaction(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: (txId: number) => accountsApi.deleteTransaction(accountId, txId),
-    invalidates: [
-      ['accounts', accountId, 'transactions'],
-      ['accounts', accountId, 'history'],
-      ['accounts', accountId],
-      ['dashboard'],
-    ],
+    invalidates: TRANSACTION_VIEWS,
   })
 }
 
@@ -725,13 +817,7 @@ export function useUpdateTransaction(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: ({ txId, data }: { txId: number; data: TransactionRequest }) =>
       accountsApi.updateTransaction(accountId, txId, data),
-    invalidates: [
-      ['accounts', accountId, 'transactions'],
-      ['accounts', accountId, 'holdings'],
-      ['accounts', accountId, 'history'],
-      ['accounts', accountId],
-      ['dashboard'],
-    ],
+    invalidates: TRANSACTION_VIEWS,
   })
 }
 
@@ -739,14 +825,14 @@ export function useUpdateHolding(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: ({ ticker, data }: { ticker: string; data: { quantity: number; averageBuyIn?: number } }) =>
       accountsApi.updateHolding(accountId, ticker, data),
-    invalidates: [['accounts', accountId, 'holdings'], ['accounts', accountId], ['dashboard']],
+    invalidates: HOLDING_VIEWS,
   })
 }
 
 export function useDeleteHolding(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: (ticker: string) => accountsApi.deleteHolding(accountId, ticker),
-    invalidates: [['accounts', accountId, 'holdings'], ['accounts', accountId], ['dashboard']],
+    invalidates: HOLDING_VIEWS,
   })
 }
 
@@ -763,16 +849,7 @@ export function usePreviewImport(accountId: number) {
 export function useExecuteImport(accountId: number) {
   return useInvalidatingMutation({
     mutationFn: (data: TransactionImportRequest) => accountsApi.importExecute(accountId, data),
-    invalidates: [
-      ['accounts', accountId, 'transactions'],
-      ['accounts', accountId, 'holdings'],
-      ['accounts', accountId, 'history'],
-      ['accounts', accountId, 'realized-pnl'],
-      ['accounts', accountId],
-      ['accounts'],
-      ['budget'],
-      ['dashboard'],
-    ],
+    invalidates: TRANSACTION_VIEWS,
   })
 }
 
@@ -781,7 +858,7 @@ export function useRealizedPnl(accountId: number, enabled = true) {
     queryKey: ['accounts', accountId, 'realized-pnl'],
     queryFn: () => accountsApi.realizedPnl(accountId),
     staleTime: QUERY_STALE_TIMES.accountDetail,
-    enabled: enabled && !!accountId,
+    enabled: enabled && isValidAccountId(accountId),
   })
 }
 
@@ -831,6 +908,7 @@ export function useAllAccounts() {
 export function useToggleAccountVisibility() {
   return useInvalidatingMutation({
     mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => accountsApi.setVisibility(id, hidden),
-    invalidates: [['accounts'], ['dashboard'], ['history']],
+    // Hiding or showing an account affects budget, portfolio, real-estate, SCPI, peer-loan, and sync views.
+    invalidates: ACCOUNT_LIFECYCLE_VIEWS,
   })
 }

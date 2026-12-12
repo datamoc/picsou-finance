@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
 import { Check, CircleNotch } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { AlertBanner } from '@/components/shared/AlertBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { formatApiError } from '@/lib/errors'
-import { oauthConsentApi } from '@/features/oauthConsent/api'
+import { useConsentInfo } from '@/features/oauthConsent/hooks'
 import { scopeGroup, scopeI18nKey } from '@/features/accessKeys/scopes'
 
 // One accessible checkbox for a single requested scope. Unlike the access-key create dialog's
@@ -27,35 +26,42 @@ function ScopeCheckbox({
 }) {
   const { t } = useTranslation()
   const k = scopeI18nKey(scope)
+  const label = t(`accessKeys.scopes.${k}.label`, { defaultValue: scope })
+  const desc = t(`accessKeys.scopes.${k}.desc`, { defaultValue: '' })
   return (
     <label
       className={cn(
-        'flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg border p-3 text-left transition-colors',
-        checked ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted',
+        'flex h-full w-full cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
+        checked ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
       )}
     >
-      <span className="flex items-center gap-2 text-sm font-medium">
-        <input
-          type="checkbox"
-          name="scope"
-          value={scope}
-          checked={checked}
-          onChange={onToggle}
-          className="sr-only"
-        />
-        <span
-          className={cn(
-            'flex size-4 shrink-0 items-center justify-center rounded border',
-            checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40',
-          )}
-          aria-hidden
-        >
-          {checked && <Check className="size-3" />}
-        </span>
-        {t(`accessKeys.scopes.${k}.label`)}
-        <code className="text-xs font-normal text-muted-foreground">{scope}</code>
+      <input
+        type="checkbox"
+        name="scope"
+        value={scope}
+        checked={checked}
+        onChange={onToggle}
+        className="sr-only"
+      />
+      <span
+        className={cn(
+          'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border',
+          checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40',
+        )}
+        aria-hidden
+      >
+        {checked && <Check className="size-3" />}
       </span>
-      <span className="pl-6 text-xs text-muted-foreground">{t(`accessKeys.scopes.${k}.desc`)}</span>
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="block text-sm font-medium leading-snug text-foreground">
+          {label}
+        </span>
+        {desc && (
+          <span className="block text-xs leading-relaxed text-muted-foreground">
+            {desc}
+          </span>
+        )}
+      </span>
     </label>
   )
 }
@@ -67,12 +73,7 @@ export function ConsentPage() {
   const scopeParam = searchParams.get('scope') ?? ''
   const state = searchParams.get('state') ?? ''
 
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['oauthConsentInfo', clientId, scopeParam, state],
-    queryFn: () => oauthConsentApi.getConsentInfo({ clientId, scope: scopeParam, state }),
-    enabled: !!clientId,
-    retry: false,
-  })
+  const { data, isLoading, isError, error } = useConsentInfo({ clientId, scope: scopeParam, state })
 
   // Every requested scope starts pre-approved (standard consent-screen UX) — the user opts OUT
   // of a scope by unchecking it, rather than having to opt into everything from scratch. Synced
@@ -152,8 +153,8 @@ export function ConsentPage() {
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">{t('oauthConsent.scopesIntro')}</p>
                   {readScopes.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-xs font-medium text-muted-foreground">{t('accessKeys.groupRead')}</p>
+                    <div role="group" aria-labelledby="consent-group-read" className="space-y-2">
+                      <p id="consent-group-read" className="text-xs font-medium text-muted-foreground">{t('accessKeys.groupRead')}</p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {readScopes.map((s) => (
                           <ScopeCheckbox
@@ -167,8 +168,8 @@ export function ConsentPage() {
                     </div>
                   )}
                   {writeScopes.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="pt-1 text-xs font-medium text-muted-foreground">{t('accessKeys.groupWrite')}</p>
+                    <div role="group" aria-labelledby="consent-group-write" className="space-y-2">
+                      <p id="consent-group-write" className="pt-1 text-xs font-medium text-muted-foreground">{t('accessKeys.groupWrite')}</p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {writeScopes.map((s) => (
                           <ScopeCheckbox

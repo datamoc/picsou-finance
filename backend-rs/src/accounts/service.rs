@@ -149,6 +149,17 @@ impl Validate for DisplayRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PinnedRequest {
+    #[serde(default, deserialize_with = "null_as_false")]
+    pinned: bool,
+}
+
+impl Validate for PinnedRequest {
+    fn validate(&self, _errors: &mut Errors) {}
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DisplayOrderRequest {
     account_ids: Option<Vec<Option<i64>>>,
 }
@@ -560,6 +571,35 @@ pub async fn update(
     }
 
     let ctx = snapshot_ctx(&state);
+    // A synced Enable Banking cash account the member takes over by hand (issue #560): its last
+    // imported balance becomes the statement the ledger is anchored on, so manual rows count from
+    // there. Synced loans and real-estate accounts ignore req.is_manual (legacy form submits always
+    // sent true for LOAN and REAL_ESTATE); any other synced account rejects take-over explicitly
+    // because only Enable Banking skips manual accounts on re-sync.
+    let taken_over = if !account.is_manual
+        && req.is_manual
+        && !matches!(
+            account.account_type,
+            AccountType::Loan | AccountType::RealEstate
+        ) {
+        if !account.can_be_taken_over() {
+            return Err(AppError::coded(
+                StatusCode::BAD_REQUEST,
+                "ACCOUNT_TAKE_OVER_UNSUPPORTED",
+                "Only synced Enable Banking cash accounts can be switched to manual",
+            ));
+        }
+        true
+    } else {
+        false
+    };
+    if taken_over {
+        account.is_manual = true;
+        // Detach the requisition so deleting the last remaining synced sibling removes it;
+        // Enable Banking still matches and skips the manual row by external_account_id or IBAN.
+        account.requisition_id = None;
+        take_over_synced_history(&mut tx.as_handle(), &ctx, state.clock.zone(), &account).await?;
+    }
     if previous_type != AccountType::Scpi && account.account_type == AccountType::Scpi {
         account.current_balance = Decimal::ZERO;
     } else if account.is_manual
@@ -587,8 +627,27 @@ pub async fn update(
         }
     }
 
+    if taken_over {
+        account.current_balance = manual_ledger::compute_manual_ledger_balance(
+            &mut tx.as_handle(),
+            &account,
+            ctx.prices,
+            ctx.today,
+        )
+        .await?;
+    }
     let saved = accounts::update(&mut tx, &account, ctx.now).await?;
     account.updated_at = saved.updated_at;
+    if taken_over {
+        manual_ledger::reconstruct_snapshots_from_db(
+            &mut tx.as_handle(),
+            &account,
+            ctx.prices,
+            ctx.today,
+            ctx.now,
+        )
+        .await?;
+    }
 
     // A renamed Revolut pocket carries its new name onto its transactions and the wallet-side legs.
     if name_changed
@@ -620,6 +679,67 @@ pub async fn update(
     )
     .await?;
     Ok(axum::Json(response))
+}
+
+/// Turns what the bank reported into statements, so the rebuild of a manual ledger neither
+/// deletes nor contradicts them. The anchor is the first day of the newest run of equal
+/// snapshots: the daily job copies a balance the bank stopped refreshing (a livret Enable Banking
+/// lists without serving it) onto every later day, and those copies say nothing the first one did
+/// not. They stay DERIVED for the rebuild to replace; the anchor keeps the instant it was
+/// recorded, so the manual rows booked after it count, and every older snapshot is kept.
+async fn take_over_synced_history(
+    conn: &mut DbHandle<'_>,
+    ctx: &SnapshotContext<'_>,
+    zone: chrono_tz::Tz,
+    account: &Account,
+) -> AppResult<()> {
+    let balance = account.current_balance;
+    let history: Vec<BalanceSnapshot> = snapshots::find_by_account(&mut *conn, account.id)
+        .await?
+        .into_iter()
+        .filter(|s| s.date <= ctx.today)
+        .collect();
+    let (anchor_id, anchor_date, entered_at) = match history.last() {
+        Some(latest) => {
+            // ponytail: compares EUR values, so a foreign-currency account anchors on the newest
+            // day its rate moved; compare native figures if such accounts need the older anchor.
+            let anchor = history
+                .iter()
+                .rev()
+                .take_while(|s| s.balance == latest.balance)
+                .last()
+                .unwrap_or(latest);
+            (
+                anchor.id,
+                anchor.date,
+                anchor.statement_entered_at.unwrap_or(anchor.created_at),
+            )
+        }
+        None if balance.is_zero() => return Ok(()),
+        None => {
+            let anchored_at = account.last_synced_at.unwrap_or(account.created_at);
+            let anchor_date = anchored_at.with_timezone(&zone).date_naive().min(ctx.today);
+            let snap = valuation::upsert_snapshot_from_native(
+                &mut *conn,
+                ctx,
+                account,
+                balance,
+                anchor_date,
+            )
+            .await?;
+            (snap.id, snap.date, anchored_at)
+        }
+    };
+    mark_manual(&mut *conn, anchor_id, balance, entered_at).await?;
+    db::query(
+        "UPDATE balance_snapshot SET source = 'MANUAL' \
+         WHERE account_id = $1 AND date < $2 AND source <> 'MANUAL'",
+    )
+    .bind(account.id)
+    .bind(anchor_date)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 async fn mark_manual(
@@ -689,7 +809,47 @@ pub async fn set_collapsed(
     let account = super::scale::fixed(
         access::require_readable(&mut tx.as_handle(), id, auth.member_id).await?,
     );
-    display_prefs::upsert(&mut tx, id, auth.member_id, None, Some(req.collapsed)).await?;
+    display_prefs::upsert(
+        &mut tx,
+        id,
+        auth.member_id,
+        None,
+        Some(req.collapsed),
+        None,
+        state.clock.now(),
+    )
+    .await?;
+    tx.commit().await?;
+    let response = viewer_response(
+        &state,
+        &mut state.db.pool_handle(),
+        &account,
+        auth.member_id,
+    )
+    .await?;
+    Ok(axum::Json(response))
+}
+
+pub async fn set_pinned(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path(id): Path<i64>,
+    Json(req): Json<PinnedRequest>,
+) -> AppResult<axum::Json<AccountResponse>> {
+    let mut tx = state.db.begin().await?;
+    let account = super::scale::fixed(
+        access::require_readable(&mut tx.as_handle(), id, auth.member_id).await?,
+    );
+    display_prefs::upsert(
+        &mut tx,
+        id,
+        auth.member_id,
+        None,
+        None,
+        Some(req.pinned),
+        state.clock.now(),
+    )
+    .await?;
     tx.commit().await?;
     let response = viewer_response(
         &state,
@@ -716,7 +876,7 @@ pub async fn set_display_order(
     }
     let mut tx = state.db.begin().await?;
     if ids.is_empty() {
-        display_prefs::clear_positions(&mut tx, auth.member_id).await?;
+        display_prefs::clear_positions(&mut tx, auth.member_id, state.clock.now()).await?;
         tx.commit().await?;
         return Ok(axum::Json(Vec::new()));
     }
@@ -731,7 +891,16 @@ pub async fn set_display_order(
     let shares = access::shares_for(&mut tx, &readable, auth.member_id).await?;
     for (position, account) in readable.iter().enumerate() {
         let position = i32::try_from(position).map_err(AppError::internal)?;
-        display_prefs::upsert(&mut tx, account.id, auth.member_id, Some(position), None).await?;
+        display_prefs::upsert(
+            &mut tx,
+            account.id,
+            auth.member_id,
+            Some(position),
+            None,
+            None,
+            state.clock.now(),
+        )
+        .await?;
     }
     tx.commit().await?;
 
@@ -748,7 +917,9 @@ pub async fn set_display_order(
     .await?;
     for (position, response) in out.iter_mut().enumerate() {
         response.list_position = Some(i32::try_from(position).map_err(AppError::internal)?);
-        response.list_collapsed = prefs.get(&response.id).is_some_and(|p| p.list_collapsed);
+        let pref = prefs.get(&response.id);
+        response.list_collapsed = pref.is_some_and(|p| p.list_collapsed);
+        response.dashboard_pinned = pref.is_some_and(|p| p.dashboard_pinned);
     }
     Ok(axum::Json(out))
 }
@@ -884,7 +1055,13 @@ async fn category_names(
     db: impl DbExec<'_>,
     rows: &[crate::ledger::model::Transaction],
 ) -> sqlx::Result<HashMap<i64, String>> {
-    let ids: Vec<i64> = rows.iter().filter_map(|t| t.category_id).collect();
+    // A few categories cover thousands of rows: bind each id once.
+    let ids: Vec<i64> = rows
+        .iter()
+        .filter_map(|t| t.category_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -973,7 +1150,7 @@ async fn pre_resolve_isin(
 
 /// The prices a manual entry reads, asked before its transaction opens: those of the account
 /// as it stands, the rate of the entry's currency and the quote of the ticker it trades.
-async fn prefetch_entry_prices(
+pub(crate) async fn prefetch_entry_prices(
     state: &AppState,
     account_id: i64,
     member_id: i64,

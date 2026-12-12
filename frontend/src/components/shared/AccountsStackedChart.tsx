@@ -4,7 +4,7 @@ import { Line, LineChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { type ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { TimeRangeSelector, type TimeRange } from '@/components/shared/TimeRangeSelector'
 import { signedAmountClass } from '@/lib/money'
-import { cn, localeFromLanguage, capitalizeFirst } from '@/lib/utils'
+import { cn, localeFromLanguage, capitalizeFirst, toDate } from '@/lib/utils'
 import { useMoney } from '@/hooks/use-money'
 import { yAxisWidth, AXIS_PROPS } from '@/lib/chart-axis'
 import type { Account } from '@/types/api'
@@ -44,7 +44,7 @@ function PnlTooltip({ active, payload, accounts, labels }: {
   return (
     <div className="rounded-xl bg-popover px-3 py-2.5 text-xs text-popover-foreground shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10">
       <div className="mb-1.5 font-medium">
-        {new Date(dateStr).toLocaleDateString(labels.locale, { day: 'numeric', month: 'short', year: 'numeric' })}
+        {toDate(dateStr).toLocaleDateString(labels.locale, { day: 'numeric', month: 'short', year: 'numeric' })}
       </div>
       <div className="space-y-0.5">
         {rows.map(({ item, account }) => {
@@ -73,6 +73,8 @@ function PnlTooltip({ active, payload, accounts, labels }: {
   )
 }
 
+const DAILY_RANGES: readonly TimeRange[] = ['7D', '1M', '3M', 'YTD', '1Y', 'ALL']
+
 function filterByRange(data: AccountsStackedChartProps['data'], range: TimeRange) {
   if (range === 'ALL') return data
   const now = new Date()
@@ -85,7 +87,18 @@ function filterByRange(data: AccountsStackedChartProps['data'], range: TimeRange
     case 'YTD': from = new Date(now.getFullYear(), 0, 1); break
     case '1Y': from = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()); break
   }
-  return data.filter(p => new Date(p.date) >= from)
+  return data.filter(p => toDate(p.date) >= from)
+}
+
+function formatXAxisTick(value: string, range: TimeRange, locale: string) {
+  const date = toDate(value)
+  if (range === '7D' || range === '1M') {
+    return date.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  }
+  if (range === 'ALL') {
+    return capitalizeFirst(date.toLocaleDateString(locale, { month: 'short', year: '2-digit' }), locale)
+  }
+  return capitalizeFirst(date.toLocaleDateString(locale, { month: 'short' }), locale)
 }
 
 export function AccountsStackedChart({ accounts, data }: AccountsStackedChartProps) {
@@ -113,15 +126,15 @@ export function AccountsStackedChart({ accounts, data }: AccountsStackedChartPro
 
   const labels = useMemo(() => ({
     locale,
-    currency: 'EUR',
-  }), [locale])
+    currency: money.currency,
+  }), [money.currency, locale])
 
   if (data.length === 0) return null
 
   return (
     <div>
       <div className="flex justify-end mb-3">
-        <TimeRangeSelector value={range} onChange={setRange} />
+        <TimeRangeSelector value={range} onChange={setRange} ranges={DAILY_RANGES} />
       </div>
       <ChartContainer config={chartConfig} className="h-[250px] w-full [&>div>div]:!w-full [&>div>div>svg]:!w-full">
         <LineChart data={filteredData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
@@ -129,7 +142,7 @@ export function AccountsStackedChart({ accounts, data }: AccountsStackedChartPro
           <XAxis
             dataKey="date"
             {...AXIS_PROPS}
-            tickFormatter={(value) => capitalizeFirst(new Date(value).toLocaleDateString(locale, { month: 'short' }), locale)}
+            tickFormatter={(value) => formatXAxisTick(String(value), range, locale)}
           />
           <YAxis
             {...AXIS_PROPS}

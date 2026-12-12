@@ -19,6 +19,7 @@ import {
   HealthPage,
   AssistantPage,
   EventsPage,
+  GoalDetailPage,
   BudgetLayout,
   BudgetOverviewPage,
   SpendingPage,
@@ -33,6 +34,7 @@ import {
   ActivationPage,
   FamilyDashboardPage,
   FamilySettingsPage,
+  ContributorsPage,
   AdminPage,
   SetupLayout,
   SetupStepIntro,
@@ -61,11 +63,13 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: (
-      <PublicOnly>
-        <SuspensePage>
-          <LoginPage />
-        </SuspensePage>
-      </PublicOnly>
+      <RequireSetup>
+        <PublicOnly>
+          <SuspensePage>
+            <LoginPage />
+          </SuspensePage>
+        </PublicOnly>
+      </RequireSetup>
     ),
   },
   {
@@ -75,11 +79,13 @@ export const router = createBrowserRouter([
     // 401 and just flash a skeleton over the challenge form).
     path: '/login/mfa',
     element: (
-      <PublicOnly probe={false}>
-        <SuspensePage>
-          <MfaChallengePage />
-        </SuspensePage>
-      </PublicOnly>
+      <RequireSetup>
+        <PublicOnly probe={false}>
+          <SuspensePage>
+            <MfaChallengePage />
+          </SuspensePage>
+        </PublicOnly>
+      </RequireSetup>
     ),
   },
   {
@@ -160,6 +166,7 @@ export const router = createBrowserRouter([
       { path: 'accounts/:id', element: <SuspensePage><AccountDetailPage /></SuspensePage> },
       { path: 'analysis', element: <SuspensePage><AnalysisPage /></SuspensePage> },
       { path: 'goals', element: <SuspensePage><GoalsPage /></SuspensePage> },
+      { path: 'goals/:id', element: <SuspensePage><GoalDetailPage /></SuspensePage> },
       { path: 'goals/:id/calendar', element: <SuspensePage><GoalCalendarPage /></SuspensePage> },
       { path: 'health', element: <SuspensePage><HealthPage /></SuspensePage> },
       { path: 'assistant', element: <SuspensePage><AssistantPage /></SuspensePage> },
@@ -185,6 +192,7 @@ export const router = createBrowserRouter([
       { path: 'settings', element: <SuspensePage><SettingsPage /></SuspensePage> },
       { path: 'family', element: <SuspensePage><FamilyDashboardPage /></SuspensePage> },
       { path: 'settings/family', element: <SuspensePage><FamilySettingsPage /></SuspensePage> },
+      { path: 'settings/contributors', element: <SuspensePage><ContributorsPage /></SuspensePage> },
       { path: 'admin', element: <SuspensePage><RequireAdmin><AdminPage /></RequireAdmin></SuspensePage> },
     ],
   },

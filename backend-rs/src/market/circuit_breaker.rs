@@ -104,11 +104,11 @@ impl ProviderCircuitBreaker {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use super::*;
+    use crate::clock::FixedClock;
     use chrono::TimeZone;
     use chrono_tz::Tz;
-    use crate::clock::FixedClock;
-    use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn opens_after_threshold_and_recovers_after_cooldown() {

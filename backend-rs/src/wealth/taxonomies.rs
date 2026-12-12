@@ -131,7 +131,9 @@ async fn list_taxonomies(
             .or_else(|| h.current_price.and_then(|p| (p * h.quantity).to_f64()))
             .unwrap_or(0.0)
             .max(0.0);
-        *ticker_values.entry(h.ticker.trim().to_uppercase()).or_insert(0.0) += val;
+        *ticker_values
+            .entry(h.ticker.trim().to_uppercase())
+            .or_insert(0.0) += val;
     }
 
     let mut cats_by_tax: HashMap<i64, Vec<CategoryRow>> = HashMap::new();
@@ -151,7 +153,8 @@ async fn list_taxonomies(
     let mut out = Vec::with_capacity(taxonomies.len());
     for tax in taxonomies {
         let raw_cats = cats_by_tax.remove(&tax.id).unwrap_or_default();
-        let mut temp_cats: Vec<(CategoryRow, f64, Vec<String>)> = Vec::with_capacity(raw_cats.len());
+        let mut temp_cats: Vec<(CategoryRow, f64, Vec<String>)> =
+            Vec::with_capacity(raw_cats.len());
         let mut total_classified = 0.0_f64;
 
         for c in raw_cats {
@@ -229,11 +232,19 @@ async fn create_taxonomy(
     )
     .bind(auth.member_id)
     .bind(req.name.trim())
-    .bind(req.description.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(now)
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 async fn delete_taxonomy(
@@ -241,14 +252,12 @@ async fn delete_taxonomy(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM custom_taxonomy WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected = crate::db::query("DELETE FROM custom_taxonomy WHERE id = $1 AND member_id = $2")
+        .bind(id)
+        .bind(auth.member_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if affected == 0 {
         return Err(AppError::NotFound("Taxonomy not found".to_owned()));
     }
@@ -277,13 +286,12 @@ async fn create_category(
     AxumPath(taxonomy_id): AxumPath<i64>,
     Json(req): Json<CreateCategoryRequest>,
 ) -> AppResult<(StatusCode, axum::Json<serde_json::Value>)> {
-    let exists: Option<i64> = crate::db::query_scalar(
-        "SELECT id FROM custom_taxonomy WHERE id = $1 AND member_id = $2",
-    )
-    .bind(taxonomy_id)
-    .bind(auth.member_id)
-    .fetch_optional(&state.db)
-    .await?;
+    let exists: Option<i64> =
+        crate::db::query_scalar("SELECT id FROM custom_taxonomy WHERE id = $1 AND member_id = $2")
+            .bind(taxonomy_id)
+            .bind(auth.member_id)
+            .fetch_optional(&state.db)
+            .await?;
     if exists.is_none() {
         return Err(AppError::NotFound("Taxonomy not found".to_owned()));
     }
@@ -299,7 +307,10 @@ async fn create_category(
     .bind(state.clock.now())
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 #[derive(Debug, Deserialize)]

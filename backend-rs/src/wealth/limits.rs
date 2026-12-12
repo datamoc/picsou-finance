@@ -360,11 +360,7 @@ async fn create_limit(
         .unwrap_or("CUSTOM")
         .trim()
         .to_uppercase();
-    let period = req
-        .period_kind
-        .as_deref()
-        .unwrap_or("LIFETIME")
-        .to_owned();
+    let period = req.period_kind.as_deref().unwrap_or("LIFETIME").to_owned();
     let currency = req
         .currency
         .as_deref()
@@ -399,7 +395,10 @@ async fn create_limit(
         .await?;
     }
 
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 async fn update_limit(
@@ -415,11 +414,7 @@ async fn update_limit(
         .unwrap_or("CUSTOM")
         .trim()
         .to_uppercase();
-    let period = req
-        .period_kind
-        .as_deref()
-        .unwrap_or("LIFETIME")
-        .to_owned();
+    let period = req.period_kind.as_deref().unwrap_or("LIFETIME").to_owned();
     let currency = req
         .currency
         .as_deref()
@@ -448,7 +443,9 @@ async fn update_limit(
     .rows_affected();
 
     if affected == 0 {
-        return Err(AppError::NotFound("Contribution limit not found".to_owned()));
+        return Err(AppError::NotFound(
+            "Contribution limit not found".to_owned(),
+        ));
     }
 
     crate::db::query("DELETE FROM contribution_limit_account WHERE limit_id = $1")
@@ -474,16 +471,17 @@ async fn delete_limit(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM contribution_limit WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected =
+        crate::db::query("DELETE FROM contribution_limit WHERE id = $1 AND member_id = $2")
+            .bind(id)
+            .bind(auth.member_id)
+            .execute(&state.db)
+            .await?
+            .rows_affected();
     if affected == 0 {
-        return Err(AppError::NotFound("Contribution limit not found".to_owned()));
+        return Err(AppError::NotFound(
+            "Contribution limit not found".to_owned(),
+        ));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -494,14 +492,26 @@ mod tests {
 
     #[test]
     fn evaluates_ok_near_limit_and_exceeded_correctly() {
-        assert_eq!(evaluate_limit_status(50_000.0, 150_000.0), (100_000.0, 33.3, "OK"));
-        assert_eq!(evaluate_limit_status(135_000.0, 150_000.0), (15_000.0, 90.0, "NEAR_LIMIT"));
-        assert_eq!(evaluate_limit_status(23_500.0, 22_950.0), (0.0, 102.4, "EXCEEDED"));
+        assert_eq!(
+            evaluate_limit_status(50_000.0, 150_000.0),
+            (100_000.0, 33.3, "OK")
+        );
+        assert_eq!(
+            evaluate_limit_status(135_000.0, 150_000.0),
+            (15_000.0, 90.0, "NEAR_LIMIT")
+        );
+        assert_eq!(
+            evaluate_limit_status(23_500.0, 22_950.0),
+            (0.0, 102.4, "EXCEEDED")
+        );
     }
 
     #[test]
     fn french_presets_include_pea_livret_a_ldds_lep_per() {
-        let kinds: Vec<_> = FRENCH_LIMIT_PRESETS.iter().map(|p| p.envelope_kind).collect();
+        let kinds: Vec<_> = FRENCH_LIMIT_PRESETS
+            .iter()
+            .map(|p| p.envelope_kind)
+            .collect();
         assert!(kinds.contains(&"PEA"));
         assert!(kinds.contains(&"LIVRET_A"));
         assert!(kinds.contains(&"LDDS"));

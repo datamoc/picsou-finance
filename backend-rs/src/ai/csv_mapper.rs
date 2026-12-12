@@ -43,10 +43,7 @@ struct CsvSuggestResponse {
 /// configured and as a safety net when the model outputs invalid JSON.
 pub fn heuristic_mapping(mode: &str, headers: &[String]) -> Map<String, Value> {
     let mut out = Map::new();
-    let lower: Vec<String> = headers
-        .iter()
-        .map(|h| h.trim().to_lowercase())
-        .collect();
+    let lower: Vec<String> = headers.iter().map(|h| h.trim().to_lowercase()).collect();
 
     let find = |needles: &[&str]| -> Option<usize> {
         lower
@@ -62,16 +59,40 @@ pub fn heuristic_mapping(mode: &str, headers: &[String]) -> Map<String, Value> {
     }
 
     if mode.eq_ignore_ascii_case("TRADES") {
-        if let Some(i) = find(&["side", "sens", "type", "action", "operation", "achat", "vente"]) {
+        if let Some(i) = find(&[
+            "side",
+            "sens",
+            "type",
+            "action",
+            "operation",
+            "achat",
+            "vente",
+        ]) {
             out.insert("side".into(), Value::from(i));
         }
         if let Some(i) = find(&["isin", "ticker", "symbol", "symbole", "code", "valeur"]) {
             out.insert("tickerOrIsin".into(), Value::from(i));
         }
-        if let Some(i) = find(&["name", "libellé", "libelle", "nom", "titre", "instrument", "security"]) {
+        if let Some(i) = find(&[
+            "name",
+            "libellé",
+            "libelle",
+            "nom",
+            "titre",
+            "instrument",
+            "security",
+        ]) {
             out.insert("name".into(), Value::from(i));
         }
-        if let Some(i) = find(&["quantity", "quantité", "quantite", "qty", "shares", "parts", "nombre"]) {
+        if let Some(i) = find(&[
+            "quantity",
+            "quantité",
+            "quantite",
+            "qty",
+            "shares",
+            "parts",
+            "nombre",
+        ]) {
             out.insert("quantity".into(), Value::from(i));
         }
         if let Some(i) = find(&["unit price", "price", "cours", "prix", "vl", "nav"]) {
@@ -84,7 +105,15 @@ pub fn heuristic_mapping(mode: &str, headers: &[String]) -> Map<String, Value> {
             out.insert("amount".into(), Value::from(i));
         }
     } else {
-        if let Some(i) = find(&["description", "libellé", "libelle", "label", "merchant", "motif", "detail"]) {
+        if let Some(i) = find(&[
+            "description",
+            "libellé",
+            "libelle",
+            "label",
+            "merchant",
+            "motif",
+            "detail",
+        ]) {
             out.insert("description".into(), Value::from(i));
         }
         if let Some(i) = find(&["debit", "débit", "sortie", "outflow"]) {
@@ -93,7 +122,8 @@ pub fn heuristic_mapping(mode: &str, headers: &[String]) -> Map<String, Value> {
         if let Some(i) = find(&["credit", "crédit", "entrée", "entree", "inflow"]) {
             out.insert("credit".into(), Value::from(i));
         }
-        if !out.contains_key("debit") && !out.contains_key("credit")
+        if !out.contains_key("debit")
+            && !out.contains_key("credit")
             && let Some(i) = find(&["amount", "montant", "betrag", "importe", "solde", "valeur"])
         {
             out.insert("amount".into(), Value::from(i));
@@ -140,11 +170,8 @@ async fn suggest_csv_mapping(
 ) -> AppResult<axum::Json<CsvSuggestResponse>> {
     let fallback = heuristic_mapping(&req.mode, &req.headers);
 
-    let categorizer = DynamicCategorizer::new(
-        state.db.clone(),
-        state.crypto.clone(),
-        state.http.clone(),
-    );
+    let categorizer =
+        DynamicCategorizer::new(state.db.clone(), state.crypto.clone(), state.http.clone());
 
     if let Ok(Some(cfg)) = categorizer.current_config().await
         && is_configured(&cfg)
@@ -163,7 +190,8 @@ async fn suggest_csv_mapping(
             req.sample_rows.as_deref().unwrap_or(&[])
         );
         let http = provider::build_http_client();
-        if let Ok(resp) = provider::call_provider(&http, &cfg, system, &prompt, provider::DEFAULT_TIMEOUT).await
+        if let Ok(resp) =
+            provider::call_provider(&http, &cfg, system, &prompt, provider::DEFAULT_TIMEOUT).await
             && let Some(text) = resp.text
             && let Some(ai_map) = parse_ai_mapping_json(&text, req.headers.len())
         {
@@ -202,7 +230,12 @@ mod tests {
         assert_eq!(m.get("quantity").and_then(Value::as_u64), Some(4));
         assert_eq!(m.get("fees").and_then(Value::as_u64), Some(6));
 
-        let cash_headers = vec!["Date".into(), "Libellé".into(), "Débit".into(), "Crédit".into()];
+        let cash_headers = vec![
+            "Date".into(),
+            "Libellé".into(),
+            "Débit".into(),
+            "Crédit".into(),
+        ];
         let c = heuristic_mapping("CASH", &cash_headers);
         assert_eq!(c.get("debit").and_then(Value::as_u64), Some(2));
         assert_eq!(c.get("credit").and_then(Value::as_u64), Some(3));

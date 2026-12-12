@@ -646,10 +646,7 @@ impl SidecarBank {
                 ),
             ],
             SidecarBank::Linxea => &[
-                (
-                    InvalidCredentials,
-                    "Linxea rejected the e-mail or password",
-                ),
+                (InvalidCredentials, "Linxea rejected the e-mail or password"),
                 (InvalidOtp, "Linxea rejected the verification code"),
                 (
                     AuthAttemptExpired,

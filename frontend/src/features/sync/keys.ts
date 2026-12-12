@@ -28,11 +28,21 @@ export const syncKeys = {
   louve: () => [...syncKeys.all, 'louve'] as const,
   ibkr: () => [...syncKeys.all, 'ibkr'] as const,
   simplefin: () => [...syncKeys.all, 'simplefin'] as const,
+  yomoni: () => [...syncKeys.all, 'yomoni'] as const,
   wise: () => [...syncKeys.all, 'wise'] as const,
   exchanges: () => [...syncKeys.all, 'exchanges'] as const,
   wallets: () => [...syncKeys.all, 'wallets'] as const,
   finary: () => [...syncKeys.all, 'finary'] as const,
 }
 
-/** Views fed by the accounts a sync imports. */
-export const ACCOUNT_VIEWS = [['accounts'], ['dashboard']] as const satisfies readonly QueryKey[]
+/** Views fed by the accounts and transactions a sync imports. */
+export const ACCOUNT_VIEWS = [
+  ['accounts'],
+  ['dashboard'],
+  ['history'],
+  ['pnl'],
+  ['net-worth-intraday'],
+  ['budget'],
+  ['goals'],
+  ['dividends'],
+] as const satisfies readonly QueryKey[]

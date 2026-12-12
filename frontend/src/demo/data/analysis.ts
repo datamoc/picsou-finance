@@ -5,6 +5,7 @@ import type {
   Projection,
   WealthPyramid,
 } from '@/types/api'
+import { isoDate } from './dates'
 
 /**
  * A deliberately imperfect portfolio: the emergency fund overshoots, bonds are well under
@@ -586,5 +587,5 @@ export function mockProjection(
 function isoMonthEnd(monthsFromNow: number): string {
   const now = new Date()
   const d = new Date(now.getFullYear(), now.getMonth() + monthsFromNow + 1, 0)
-  return d.toISOString().slice(0, 10)
+  return isoDate(d)
 }

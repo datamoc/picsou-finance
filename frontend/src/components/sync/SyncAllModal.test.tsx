@@ -73,6 +73,8 @@ function mockStatusEndpoints(exchanges: unknown[] = []) {
         return Promise.resolve({ data: { connected: false, connectionId: null, status: null, lastSyncedAt: null, maskedToken: null } })
       case '/simplefin/status':
         return Promise.resolve({ data: simplefinStatus })
+      case '/yomoni/status':
+        return Promise.resolve({ data: yomoniStatus })
       case '/wise/status':
         return Promise.resolve({ data: wiseStatus })
       case '/amex/status':
@@ -109,6 +111,7 @@ function mockStatusEndpoints(exchanges: unknown[] = []) {
 let banksFixture: unknown[] = []
 let amundiStatus: Record<string, unknown>
 let simplefinStatus: Record<string, unknown>
+let yomoniStatus: Record<string, unknown>
 let wiseStatus: Record<string, unknown>
 let accountsFixture: unknown[]
 let revolutStatus: Record<string, unknown>
@@ -193,7 +196,7 @@ const CMES_ACCOUNT = {
   provider: 'Crédit Mutuel Épargne Salariale',
 }
 
-/** An account created by the CIC (livrets) sidecar (`CicSyncService.PROVIDER`). */
+/** An account created by the CIC / Crédit Mutuel (livrets) sidecar (`CicSyncService.PROVIDER`). */
 const CIC_ACCOUNT = {
   ...TR_ACCOUNT,
   id: 7,
@@ -226,6 +229,7 @@ function resetFixtures() {
   banksFixture = []
   amundiStatus = AMUNDI_INACTIVE
   simplefinStatus = SIMPLEFIN_DISCONNECTED
+  yomoniStatus = { connected: false, status: null, lastSyncedAt: null }
   wiseStatus = SIMPLEFIN_DISCONNECTED
   amexStatus = AMUNDI_INACTIVE
   caisseEpargneStatus = { ...AMUNDI_INACTIVE, unsupported: [], unsupportedCount: 0 }
@@ -253,16 +257,23 @@ function makeClient() {
 
 const REVOLUT_ACCOUNT = { ...TR_ACCOUNT, id: 3, name: 'Revolut Main', type: 'CHECKING', provider: 'Revolut' }
 
-function renderModal(onOpenChange: (open: boolean) => void = () => {}) {
+function renderModal(
+  onOpenChange: (open: boolean) => void = () => {},
+  onActiveSyncChange?: (active: boolean) => void,
+) {
+  const client = makeClient()
   function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <QueryClientProvider client={makeClient()}>
+      <QueryClientProvider client={client}>
         <TooltipProvider>{children}</TooltipProvider>
       </QueryClientProvider>
     )
   }
 
-  render(<SyncAllModal open onOpenChange={onOpenChange} />, { wrapper: Wrapper })
+  return render(
+    <SyncAllModal open onOpenChange={onOpenChange} onActiveSyncChange={onActiveSyncChange} />,
+    { wrapper: Wrapper },
+  )
 }
 
 /** Opens the TR inline auth form and fills phone + PIN. */
@@ -451,6 +462,24 @@ describe('SyncAllModal session providers', () => {
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/simplefin/sync'))
   })
 
+  it('syncs a connected Yomoni row', async () => {
+    yomoniStatus = { connected: true, status: 'CONNECTED', lastSyncedAt: '2026-12-06T08:00:00Z' }
+    apiPost.mockResolvedValue({ data: { contracts: 1 } })
+    renderModal()
+    const row = (await screen.findByText('Yomoni')).closest('[data-slot="card"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button'))
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/yomoni/sync'))
+  })
+
+  it('sends a Yomoni row requiring re-authentication to its tab instead of retrying it', async () => {
+    yomoniStatus = { connected: true, status: 'REAUTH_REQUIRED', lastSyncedAt: '2026-12-06T08:00:00Z' }
+    renderModal()
+    const row = (await screen.findByText('Yomoni')).closest('[data-slot="card"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button'))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/sync?tab=yomoni'))
+    expect(apiPost).not.toHaveBeenCalledWith('/yomoni/sync')
+  })
+
   it('lists Wise Jars when connected and syncs through its endpoint', async () => {
     wiseStatus = { ...SIMPLEFIN_DISCONNECTED, connected: true, connectionId: 1, status: 'CONNECTED' }
     apiPost.mockResolvedValue({ data: [] })
@@ -488,6 +517,15 @@ describe('SyncAllModal session providers', () => {
 
     const amundiRow = screen.getByText('Amundi').closest('[data-slot="card"]') as HTMLElement
     expect(within(amundiRow).getByRole('button').querySelector('.animate-spin')).toBeNull()
+  })
+
+  it('stays active while a server-side sync job runs so its completion still refreshes the views', async () => {
+    corumStatus = { ...AMUNDI_INACTIVE, isActive: true, syncStatus: 'RUNNING', lastSyncCompletedAt: '2026-08-10T08:00:00Z' }
+    const onActiveSyncChange = vi.fn()
+    renderModal(vi.fn(), onActiveSyncChange)
+
+    await screen.findByText('CORUM')
+    await waitFor(() => expect(onActiveSyncChange).toHaveBeenLastCalledWith(true))
   })
 
   it('lists a provider whose session is live', async () => {
@@ -861,12 +899,12 @@ describe('SyncAllModal session providers', () => {
     expect(button.querySelector('.animate-spin')).toBeNull()
   }, 15_000)
 
-  it('lists and syncs a live CIC (livrets) session', async () => {
+  it('lists and syncs a live CIC / Crédit Mutuel (livrets) session', async () => {
     cicStatus = { ...AMUNDI_INACTIVE, isActive: true, syncStatus: 'SUCCESS' }
     apiPost.mockResolvedValue({ data: cicStatus })
     renderModal()
 
-    const row = (await screen.findByText('CIC (livrets)')).closest('[data-slot="card"]') as HTMLElement
+    const row = (await screen.findByText('CIC / Crédit Mutuel (livrets)')).closest('[data-slot="card"]') as HTMLElement
     fireEvent.click(within(row).getByRole('button'))
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/cic/sync'))
     expect(navigate).not.toHaveBeenCalled()
@@ -876,7 +914,7 @@ describe('SyncAllModal session providers', () => {
     cicStatus = { ...AMUNDI_INACTIVE, syncStatus: 'FAILED', lastSyncError: 'SESSION_EXPIRED', canReconnect: true }
     renderModal()
 
-    const title = await screen.findByText('CIC (livrets)')
+    const title = await screen.findByText('CIC / Crédit Mutuel (livrets)')
     const row = title.closest('[data-slot="card"]')
     if (!(row instanceof HTMLElement)) throw new Error('Missing CIC connection card')
     fireEvent.click(within(row).getByRole('button'))
@@ -889,15 +927,15 @@ describe('SyncAllModal session providers', () => {
     renderModal()
 
     expect(await screen.findByText('Trade Republic')).toBeInTheDocument()
-    expect(screen.queryByText('CIC (livrets)')).not.toBeInTheDocument()
+    expect(screen.queryByText('CIC / Crédit Mutuel (livrets)')).not.toBeInTheDocument()
   })
 
   /** CIC asks for a confirmation in its app at least once a day, which only its tab can wait for. */
-  it('keeps an expired CIC (livrets) row with its accounts and routes to its tab', async () => {
+  it('keeps an expired CIC / Crédit Mutuel (livrets) row with its accounts and routes to its tab', async () => {
     accountsFixture = [TR_ACCOUNT, CIC_ACCOUNT]
     renderModal()
 
-    const row = (await screen.findByText('CIC (livrets)')).closest('[data-slot="card"]') as HTMLElement
+    const row = (await screen.findByText('CIC / Crédit Mutuel (livrets)')).closest('[data-slot="card"]') as HTMLElement
     expect(within(row).getByText('sync.all.sessionExpired')).toBeInTheDocument()
     fireEvent.click(within(row).getByRole('button'))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/sync?tab=cic'))
@@ -910,7 +948,7 @@ describe('SyncAllModal session providers', () => {
     accountsFixture = [TR_ACCOUNT, CIC_ACCOUNT]
     renderModal()
 
-    const row = (await screen.findByText('CIC (livrets)')).closest('[data-slot="card"]') as HTMLElement
+    const row = (await screen.findByText('CIC / Crédit Mutuel (livrets)')).closest('[data-slot="card"]') as HTMLElement
     fireEvent.click(within(row).getByRole('button'))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/sync?tab=cic&reconnect=1'))
   })
@@ -1111,6 +1149,32 @@ describe('SyncAllModal Revolut and "Sync all"', () => {
       remember: true,
       voluntary: false,
     }))
+  })
+
+  it('notifies onActiveSyncChange while Revolut discovery runs and still confirms after the dialog closes', async () => {
+    revolutStatus = REVOLUT_REMEMBERED
+    const onActiveSyncChange = vi.fn()
+    let finishDiscovery!: () => void
+    const defaultGet = apiGet.getMockImplementation()!
+    apiGet.mockImplementation((url: string) =>
+      url === '/revolut/sync/progress'
+        ? new Promise((resolve) => { finishDiscovery = () => resolve({ data: REVOLUT_DONE }) })
+        : defaultGet(url),
+    )
+
+    const { rerender } = renderModal(vi.fn(), onActiveSyncChange)
+    const row = (await screen.findByText('Revolut')).closest('[data-slot="card"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button'))
+    await waitFor(() => expect(onActiveSyncChange).toHaveBeenCalledWith(true))
+
+    rerender(<SyncAllModal open={false} onOpenChange={vi.fn()} onActiveSyncChange={onActiveSyncChange} />)
+    await waitFor(() => expect(finishDiscovery).toBeDefined())
+    finishDiscovery()
+
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/revolut/sync/confirm', {
+      selectedExternalIds: ['acc-1', 'acc-2'], remember: true, voluntary: false,
+    }))
+    await waitFor(() => expect(onActiveSyncChange).toHaveBeenLastCalledWith(false))
   })
 
   it('shows an immediate discovery error without confirming accounts', async () => {
@@ -1391,5 +1455,27 @@ describe('SyncAllModal Enable Banking NO_ACCOUNTS', () => {
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/sync/11/reconnect'))
     await waitFor(() =>
       expect(within(row).queryByText('common.errors.serverError')).not.toBeInTheDocument())
+  })
+
+  it('blocks a non-HTTP authLink returned on Reconnect and shows a row error', async () => {
+    const originalLocation = window.location
+    let assignedHref: string | null = null
+    Object.defineProperty(window, 'location', {
+      configurable: true, writable: true,
+      value: { ...originalLocation, get href() { return assignedHref ?? 'http://localhost/' }, set href(v: string) { assignedHref = v } },
+    })
+    try {
+      banksFixture = [{ ...NO_ACCOUNTS_BANK, errorCode: null }]
+      apiPost.mockImplementation((url: string) => url === '/sync/11/reconnect'
+        ? Promise.resolve({ data: { requisitionId: 'auth-2', authLink: 'javascript:alert(1)' } })
+        : Promise.reject(new Error(`Unexpected POST ${url}`)))
+      renderModal()
+      const row = (await screen.findByText('Test Bank')).closest('[data-slot="card"]') as HTMLElement
+      fireEvent.click(within(row).getByTitle('sync.banks.reconnect'))
+      expect(await within(row).findByText('sync.banks.initiateError')).toBeInTheDocument()
+      expect(assignedHref).toBeNull()
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, writable: true, value: originalLocation })
+    }
   })
 })

@@ -129,13 +129,12 @@ async fn replace_splits(
     validate_split_sum(parent_amount, &amounts).map_err(AppError::BadRequest)?;
 
     let cat_ids: Vec<i64> = req.splits.iter().map(|s| s.category_id).collect();
-    let owned_cats: Vec<i64> = crate::db::query_scalar(
-        "SELECT id FROM category WHERE member_id = $1 AND id = ANY($2)",
-    )
-    .bind(auth.member_id)
-    .bind(&cat_ids)
-    .fetch_all(&state.db)
-    .await?;
+    let owned_cats: Vec<i64> =
+        crate::db::query_scalar("SELECT id FROM category WHERE member_id = $1 AND id = ANY($2)")
+            .bind(auth.member_id)
+            .bind(&cat_ids)
+            .fetch_all(&state.db)
+            .await?;
     for cid in &cat_ids {
         if !owned_cats.contains(cid) {
             return Err(AppError::BadRequest(format!("Unknown category {cid}")));
@@ -156,7 +155,12 @@ async fn replace_splits(
         .bind(tx_id)
         .bind(line.category_id)
         .bind(line.amount)
-        .bind(line.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .bind(
+            line.note
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+        )
         .bind(now)
         .execute(&state.db)
         .await?;

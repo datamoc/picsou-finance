@@ -124,7 +124,10 @@ impl WebviewLogins {
 }
 
 fn webview_logins(state: &AppState) -> Arc<WebviewLogins> {
-    state.connectors.jobs.local::<WebviewLogins>("linxea-webview")
+    state
+        .connectors
+        .jobs
+        .local::<WebviewLogins>("linxea-webview")
 }
 
 #[derive(Debug, Serialize)]
@@ -675,9 +678,7 @@ async fn prepare_positions(
         }
         let currency = normalize_currency(position.quote_currency.as_deref())?;
         if position.current_price.is_some() && currency.is_none() {
-            return Err(invalid(
-                "Linxea returned a quote without its currency",
-            ));
+            return Err(invalid("Linxea returned a quote without its currency"));
         }
         let ticker = resolve_ticker(state, &position, &mut isin_by_ticker).await?;
         let resolved = PreparedPosition {
@@ -726,9 +727,7 @@ async fn resolve_ticker(
         ticker = Some(isin.clone());
     }
     if too_long(&ticker) {
-        return Err(invalid(
-            "Linxea returned an invalid instrument identifier",
-        ));
+        return Err(invalid("Linxea returned an invalid instrument identifier"));
     }
     let ticker = ticker.unwrap_or_default();
     if let Some(isin) = isin {
@@ -764,9 +763,7 @@ fn merge_positions(
     right: PreparedPosition,
 ) -> Result<PreparedPosition, SyncError> {
     if left.quote_currency != right.quote_currency {
-        return Err(invalid(
-            "Linxea returned conflicting quote currencies",
-        ));
+        return Err(invalid("Linxea returned conflicting quote currencies"));
     }
     let quantity = left.quantity + right.quantity;
     Ok(PreparedPosition {
@@ -855,17 +852,15 @@ async fn upsert_account(
 }
 
 fn stable_external_id(raw: Option<&str>) -> Result<String, SyncError> {
-    let cleaned = clean(raw)
-        .ok_or_else(|| invalid("Linxea returned an invalid contract identifier"))?;
+    let cleaned =
+        clean(raw).ok_or_else(|| invalid("Linxea returned an invalid contract identifier"))?;
     let external_id = if cleaned.starts_with("linxea_") {
         cleaned
     } else {
         format!("linxea_{cleaned}")
     };
     if external_id.encode_utf16().count() > 100 {
-        return Err(invalid(
-            "Linxea returned an invalid contract identifier",
-        ));
+        return Err(invalid("Linxea returned an invalid contract identifier"));
     }
     Ok(external_id)
 }

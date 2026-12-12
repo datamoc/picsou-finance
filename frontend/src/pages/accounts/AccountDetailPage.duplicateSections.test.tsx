@@ -32,6 +32,7 @@ vi.mock('@/features/accounts/hooks', () => ({
   useUpdateHolding: () => idle,
   useImportTRTransactions: () => idle,
 }))
+vi.mock('@/components/accounts/PinToDashboardButton', () => ({ PinToDashboardButton: () => null }))
 vi.mock('@/features/budget/hooks', () => ({
   useCategories: () => ({ data: [] }),
   useCategorize: () => idle,
@@ -39,7 +40,12 @@ vi.mock('@/features/budget/hooks', () => ({
 }))
 vi.mock('@/features/history/hooks', () => ({ useHistory: () => ({ data: undefined }) }))
 vi.mock('@/features/savings/hooks', () => ({ useSavingsSuggestions: () => ({ data: undefined }) }))
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }))
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  QueryClientContext: { Provider: ({ children }: { children?: unknown }) => children },
+  useQuery: () => ({ data: [], isLoading: false }),
+  useMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}))
 // The account page offers peer-loan shortcuts and renders its detail on a PEER_LOAN
 // account. Stub the hooks so the partially mocked react-query above is never asked for
 // useQuery/useMutation.
@@ -78,7 +84,11 @@ vi.mock('@/features/savings/SavingsConfigSection', () => ({ SavingsConfigSection
 vi.mock('react-router', () => ({
   useParams: () => ({ id: '7' }),
   useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: '/accounts/7', search: '', state: null }),
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  Link: ({ to, children, ...props }: { to: string; children?: React.ReactNode }) => (
+    <a href={to} {...props}>{children}</a>
+  ),
 }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

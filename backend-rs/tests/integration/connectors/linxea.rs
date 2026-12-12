@@ -15,13 +15,7 @@ fn n(number: &str) -> Value {
     serde_json::from_str(number).expect("JSON number")
 }
 
-fn position(
-    isin: Option<&str>,
-    symbol: &str,
-    quantity: &str,
-    value: &str,
-    pnl: &str,
-) -> Value {
+fn position(isin: Option<&str>, symbol: &str, quantity: &str, value: &str, pnl: &str) -> Value {
     json!({
         "isin": isin, "symbol": symbol, "label": format!("{symbol} support"),
         "quantity": n(quantity), "buyingPriceEur": 80, "currentPrice": 100,
@@ -69,7 +63,9 @@ async fn initiate_relays_the_emailed_code_challenge_and_stores_nothing() {
     let sidecar = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/initiate"))
-        .and(body_json(json!({ "login": "alice@example.com", "password": "secret" })))
+        .and(body_json(
+            json!({ "login": "alice@example.com", "password": "secret" }),
+        ))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "processId": "p-1", "mfaRequired": true, "mfaType": "EMAIL_CODE"
         })))
@@ -114,7 +110,13 @@ async fn complete_writes_the_contract_and_its_supports() {
             "PER",
             vec![
                 euro,
-                position(Some("IE0000000001"), "IE0000000001", "10.5", "1260.00", "210.00"),
+                position(
+                    Some("IE0000000001"),
+                    "IE0000000001",
+                    "10.5",
+                    "1260.00",
+                    "210.00"
+                ),
             ],
             "1510.00"
         )]),

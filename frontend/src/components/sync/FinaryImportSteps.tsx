@@ -7,8 +7,10 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay'
+import { ColorPicker } from '@/components/shared/ColorPicker'
+import { useMoney } from '@/hooks/use-money'
 import { ArrowLeft, ArrowRight, CheckCircle, UploadSimple } from '@phosphor-icons/react'
-import { ACCOUNT_COLORS, ACCOUNT_TYPES } from '@/lib/constants'
+import { ACCOUNT_TYPES } from '@/lib/constants'
 import { availableTargets } from '@/features/sync/finary-mappings'
 import type { FinaryStep, NewAccountField } from '@/features/sync/use-finary-import'
 import type {
@@ -22,7 +24,7 @@ import type {
 type FinaryVariant = 'page' | 'modal'
 
 const SELECT_CLASS =
-  'h-10 w-full rounded-xl border border-input bg-background text-foreground px-4 text-sm outline-none [color-scheme:light] dark:[color-scheme:dark]'
+  'h-10 w-full rounded-xl border border-input bg-background text-foreground px-4 text-sm [color-scheme:light] dark:[color-scheme:dark]'
 
 export function FinaryStepIndicator({ step, variant }: { step: FinaryStep; variant: FinaryVariant }) {
   const { t } = useTranslation()
@@ -138,6 +140,7 @@ export function FinaryMappingStep({
   variant,
 }: FinaryMappingStepProps) {
   const { t } = useTranslation()
+  const money = useMoney()
   const modal = variant === 'modal'
   const iconClass = modal ? 'size-4' : undefined
 
@@ -199,7 +202,7 @@ export function FinaryMappingStep({
                     <option key={acc.id} value={acc.id}>
                       {modal
                         ? `${acc.name} (${acc.type})`
-                        : <>{acc.name} ({acc.type}) &mdash; <CurrencyDisplay value={acc.currentBalance} /></>}
+                        : `${acc.name} (${acc.type}) — ${money.amount(acc.currentBalance, acc.currency || undefined)}`}
                     </option>
                   ))}
                 </NativeSelect>
@@ -247,21 +250,10 @@ export function FinaryMappingStep({
                   </div>
                   <div className="space-y-1 sm:col-span-2">
                     <Label>{t('accounts.color')}</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {ACCOUNT_COLORS.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          className={`size-8 rounded-full border-2 transition-[border-color,box-shadow] ${
-                            mapping.newAccount?.color === color
-                              ? 'border-background ring-2 ring-foreground'
-                              : 'border-transparent'
-                          }`}
-                          style={{ backgroundColor: color }}
-                          onClick={() => onNewAccountField(index, 'color', color)}
-                        />
-                      ))}
-                    </div>
+                    <ColorPicker
+                      value={mapping.newAccount?.color ?? ''}
+                      onChange={(color) => onNewAccountField(index, 'color', color)}
+                    />
                   </div>
                 </div>
               )}
@@ -321,10 +313,10 @@ export function FinaryResultStep({
   return (
     <div className={modal ? 'space-y-4' : 'mx-auto max-w-lg space-y-6'}>
       <div className={`grid grid-cols-2 ${modal ? 'gap-3' : 'gap-4'}`}>
-        <ResultStat modal={modal} label={t('sync.finary.accountsCreated')} value={result.accountsCreated} color="text-emerald-600" />
-        <ResultStat modal={modal} label={t('sync.finary.accountsMapped')} value={result.accountsMapped} color="text-blue-600" />
+        <ResultStat modal={modal} label={t('sync.finary.accountsCreated')} value={result.accountsCreated} color="text-emerald-700 dark:text-emerald-400" />
+        <ResultStat modal={modal} label={t('sync.finary.accountsMapped')} value={result.accountsMapped} color="text-foreground" />
         <ResultStat modal={modal} label={t('sync.finary.accountsSkipped')} value={result.accountsSkipped} color="text-muted-foreground" />
-        <ResultStat modal={modal} label={t('sync.finary.transactionsImported')} value={result.transactionsImported} color="text-violet-600" />
+        <ResultStat modal={modal} label={t('sync.finary.transactionsImported')} value={result.transactionsImported} color="text-primary" />
       </div>
 
       {result.importedAccounts.length > 0 && (

@@ -26,9 +26,9 @@ const TIER_COLORS: Record<WealthTier, string> = {
 const NOTABLE_GAP = 5
 
 function scoreTone(score: number): string {
-  if (score >= 75) return 'text-emerald-600 dark:text-emerald-400'
+  if (score >= 75) return 'text-emerald-700 dark:text-emerald-400'
   if (score >= 50) return 'text-foreground'
-  return 'text-rose-600 dark:text-rose-400'
+  return 'text-destructive'
 }
 
 function TierRow({ line }: { line: WealthTierLine }) {
@@ -73,10 +73,10 @@ function TierRow({ line }: { line: WealthTierLine }) {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-        <CurrencyDisplay value={line.valueEur} className="font-medium text-foreground/80" />
+        <CurrencyDisplay value={line.valueEur} className="font-medium text-foreground" />
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">
-            {t('analysis.targetAmount')} <CurrencyDisplay value={line.targetEur} />
+            {t('analysis.targetAmount')} <CurrencyDisplay value={line.targetEur} className="text-foreground" />
           </span>
           {notable && (
             <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-muted-foreground">
@@ -97,7 +97,7 @@ function Alerts({ alerts }: { alerts: WealthAlert[] }) {
 
   return (
     <div className="mt-5 border-t border-border/60 pt-4">
-      <p className="mb-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <p className="mb-2.5 text-xs font-medium text-muted-foreground">
         {t('analysis.alertsTitle')}
       </p>
       <ul className="space-y-2">
@@ -180,7 +180,7 @@ export function PyramidSection({
             {score.cryptoPenalty > 0 && (
               <div className="col-span-2 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
                 <dt className="text-xs text-muted-foreground">{t('analysis.score.cryptoPenalty')}</dt>
-                <dd className="text-sm font-medium tabular-nums text-rose-600 dark:text-rose-400">
+                <dd className="text-sm font-medium tabular-nums text-destructive">
                   −{formatDecimal(score.cryptoPenalty, 1)}
                 </dd>
               </div>
@@ -188,7 +188,7 @@ export function PyramidSection({
             {score.leverageBonus > 0 && (
               <div className="col-span-2 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
                 <dt className="text-xs text-muted-foreground">{t('analysis.score.leverageBonus')}</dt>
-                <dd className="text-sm font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
+                <dd className="text-sm font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
                   +{formatDecimal(score.leverageBonus, 1)}
                 </dd>
               </div>
@@ -224,7 +224,7 @@ export function PyramidSection({
                   <CurrencyDisplay value={safetyNet.valueEur} className="text-2xl font-bold text-foreground" />
                   <span className="text-sm text-muted-foreground">
                     {t('analysis.safetyNet.ofTarget')}{' '}
-                    <CurrencyDisplay value={safetyNet.targetEur ?? 0} />
+                    <CurrencyDisplay value={safetyNet.targetEur ?? 0} className="text-foreground" />
                   </span>
                 </div>
                 <Progress value={coveragePercent} className="mt-3" />
@@ -270,7 +270,7 @@ export function PyramidSection({
 
             {safetyNet.dailyCashEur > 0 && (
               <p className="mt-2.5 text-sm text-muted-foreground">
-                <CurrencyDisplay value={safetyNet.dailyCashEur} /> {t('analysis.safetyNet.dailyCashNote')}
+                <CurrencyDisplay value={safetyNet.dailyCashEur} className="font-medium text-foreground" /> {t('analysis.safetyNet.dailyCashNote')}
               </p>
             )}
           </CardContent>

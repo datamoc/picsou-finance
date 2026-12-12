@@ -154,7 +154,10 @@ fn account_type_for(placement: &str, category: &str) -> Option<&'static str> {
     None
 }
 
-fn read_part(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, ExportFormatError> {
+fn read_part(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+) -> Result<Vec<u8>, ExportFormatError> {
     let file = archive
         .by_name(name)
         .map_err(|_| err(format!("missing workbook part {name}")))?;
@@ -268,7 +271,9 @@ fn col_index_from_ref(reference: &str) -> Option<usize> {
     let mut found = false;
     for b in reference.bytes() {
         if b.is_ascii_uppercase() {
-            index = index.checked_mul(26)?.checked_add((b - b'A' + 1) as usize)?;
+            index = index
+                .checked_mul(26)?
+                .checked_add((b - b'A' + 1) as usize)?;
             found = true;
         } else {
             break;
@@ -416,8 +421,8 @@ pub fn parse_export(
     contract_number: &str,
     product_name: &str,
 ) -> Result<AccountPayload, ExportFormatError> {
-    let mut archive = ZipArchive::new(Cursor::new(data))
-        .map_err(|_| err("the export is not a zip package"))?;
+    let mut archive =
+        ZipArchive::new(Cursor::new(data)).map_err(|_| err("the export is not a zip package"))?;
     let shared = read_shared_strings(&mut archive)?;
     let sheet = find_sheet(&archive)?;
     let rows = read_rows(&mut archive, &sheet, &shared)?;
@@ -470,7 +475,8 @@ pub fn parse_export(
 
         let value = parse_decimal(pick(row, &columns, COL_VALUE))?
             .ok_or_else(|| err("a support row has no value"))?;
-        let mut quantity = parse_decimal(pick(row, &columns, COL_QUANTITY))?.unwrap_or(Decimal::ZERO);
+        let mut quantity =
+            parse_decimal(pick(row, &columns, COL_QUANTITY))?.unwrap_or(Decimal::ZERO);
         let mut price = parse_decimal(pick(row, &columns, COL_PRICE))?;
         let mut average = parse_decimal(pick(row, &columns, COL_AVERAGE))?;
         let pnl = parse_decimal(pick(row, &columns, COL_PNL))?;
@@ -684,13 +690,8 @@ mod tests {
             ],
         ]);
 
-        let account = parse_export(
-            &xlsx,
-            "00000000-0000-4000-8000-000000000001",
-            "",
-            "",
-        )
-        .expect("valid export");
+        let account = parse_export(&xlsx, "00000000-0000-4000-8000-000000000001", "", "")
+            .expect("valid export");
 
         assert_eq!(
             account.external_id,
@@ -698,22 +699,40 @@ mod tests {
         );
         assert_eq!(account.account_type, "PER");
         assert_eq!(account.name, "Linxea Spirit PER (123456789)");
-        assert_eq!(Decimal::from_str(&account.balance_eur).unwrap(), Decimal::from_str("1510.00").unwrap());
+        assert_eq!(
+            Decimal::from_str(&account.balance_eur).unwrap(),
+            Decimal::from_str("1510.00").unwrap()
+        );
         assert_eq!(account.positions.len(), 2);
 
         let euro = &account.positions[0];
         assert_eq!(euro.symbol, "LINXEA_FONDSPERNG");
         assert_eq!(euro.isin, None);
         assert_eq!(euro.quantity, "1");
-        assert_eq!(Decimal::from_str(euro.buying_price_eur.as_deref().unwrap()).unwrap(), Decimal::from_str("250.00").unwrap());
-        assert_eq!(Decimal::from_str(&euro.current_value_eur).unwrap(), Decimal::from_str("250.00").unwrap());
+        assert_eq!(
+            Decimal::from_str(euro.buying_price_eur.as_deref().unwrap()).unwrap(),
+            Decimal::from_str("250.00").unwrap()
+        );
+        assert_eq!(
+            Decimal::from_str(&euro.current_value_eur).unwrap(),
+            Decimal::from_str("250.00").unwrap()
+        );
 
         let etf = &account.positions[1];
         assert_eq!(etf.isin.as_deref(), Some("IE0000000001"));
         assert_eq!(etf.symbol, "IE0000000001");
-        assert_eq!(Decimal::from_str(&etf.quantity).unwrap(), Decimal::from_str("10.5").unwrap());
-        assert_eq!(Decimal::from_str(etf.buying_price_eur.as_deref().unwrap()).unwrap(), Decimal::from_str("100.00").unwrap());
-        assert_eq!(Decimal::from_str(&etf.current_value_eur).unwrap(), Decimal::from_str("1260.00").unwrap());
+        assert_eq!(
+            Decimal::from_str(&etf.quantity).unwrap(),
+            Decimal::from_str("10.5").unwrap()
+        );
+        assert_eq!(
+            Decimal::from_str(etf.buying_price_eur.as_deref().unwrap()).unwrap(),
+            Decimal::from_str("100.00").unwrap()
+        );
+        assert_eq!(
+            Decimal::from_str(&etf.current_value_eur).unwrap(),
+            Decimal::from_str("1260.00").unwrap()
+        );
     }
 
     #[test]

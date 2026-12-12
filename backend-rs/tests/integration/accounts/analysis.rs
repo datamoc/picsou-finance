@@ -168,6 +168,19 @@ async fn accounts_land_in_their_tiers_and_cash_sits_outside_the_allocation() {
 }
 
 #[tokio::test]
+async fn a_crowdfunding_contract_counts_as_an_alternative_asset_not_real_estate() {
+    let app = TestApp::with_admin().await;
+    let (alice, client) = signed_in(&app, "alice").await;
+    simple(&app, alice, "PEA", "6000").await;
+    simple(&app, alice, "CROWDFUNDING", "4000").await;
+
+    let pyramid = get_json(&client, "/api/analysis/pyramid").await;
+    assert_eq!(num(&pyramid["allocatableEur"]), "10000.00");
+    assert_eq!(dec(&tier(&pyramid, "ALTERNATIVE")["valueEur"]), d("4000"));
+    assert_eq!(dec(&tier(&pyramid, "REAL_ESTATE")["valueEur"]), d("0"));
+}
+
+#[tokio::test]
 async fn property_enters_net_of_its_mortgage_and_reports_the_loan_to_value() {
     let app = TestApp::with_admin().await;
     let (alice, client) = signed_in(&app, "alice").await;
@@ -467,15 +480,15 @@ async fn diversification_looks_through_funds_and_lists_what_it_cannot_place() {
     .await;
 
     let body = get_json(&client, "/api/analysis/diversification").await;
-    // The hidden account counts here (Java does not filter it); the crypto wallet does not.
-    assert_eq!(num(&body["totalValueEur"]), "2250.00");
+    // Hidden accounts and the crypto wallet are both excluded from diversification.
+    assert_eq!(num(&body["totalValueEur"]), "1750.00");
     let sectors = &body["sectors"];
-    // The fund's 70 % disclosed slices + 30 % "other" classify all 1000 EUR; the share adds 1000.
-    assert_eq!(num(&sectors["classifiedValueEur"]), "2000.00");
+    // The fund's 70 % disclosed slices + 30 % "other" classify all 1000 EUR; the visible share adds 500.
+    assert_eq!(num(&sectors["classifiedValueEur"]), "1500.00");
     assert_eq!(num(&body["unclassifiedValueEur"]), "250.00");
     assert_eq!(sectors["basis"], "MIXED");
     assert_eq!(sectors["slices"][0]["label"], "technology");
-    assert_eq!(num(&sectors["slices"][0]["valueEur"]), "1500.00");
+    assert_eq!(num(&sectors["slices"][0]["valueEur"]), "1000.00");
     assert_eq!(sectors["slices"][0]["contributorCount"], 2);
     // The remainder slice sits last and is classified rather than unclassified.
     let other_slice = sectors["slices"].as_array().unwrap().last().unwrap();
@@ -518,8 +531,9 @@ async fn diversification_explains_unclassified_per_axis_including_partial_etf_co
         ),
     )
     .await;
+    // PSFUND carries its ISIN, so its price is recorded under the ISIN (#706).
     for (ticker, eur) in [
-        ("PSFUND", "100"),
+        ("IE00B4L5Y981", "100"),
         ("PSOTHERETF", "100"),
         ("PSSHARE", "500"),
         ("PSFAIL", "150"),
@@ -896,6 +910,36 @@ async fn the_estimate_averages_months_that_carried_spending_and_drops_transfers(
         estimate,
         json!({"estimate": 950.25, "monthsObserved": 2, "excludedTransferCount": 2})
     );
+}
+
+#[tokio::test]
+async fn a_hidden_current_account_spends_nothing_but_still_matches_a_transfer() {
+    let app = TestApp::with_admin().await;
+    let (alice, client) = signed_in(&app, "alice").await;
+    let checking = simple(&app, alice, "CHECKING", "0").await;
+    // The same current account synced a second time, then hidden.
+    let copy = account(
+        &app,
+        Acct {
+            hidden: true,
+            ..Acct::new(alice, "CHECKING", "0")
+        },
+    )
+    .await;
+    sql(
+        &app,
+        &format!(
+            "INSERT INTO transaction (account_id, date, description, amount) VALUES \
+             ({checking}, '2025-12-05', 'Loyer', -900), ({copy}, '2025-12-05', 'Loyer', -900), \
+             ({checking}, '2025-12-15', 'Carte', -250), ({copy}, '2025-12-16', 'Carte', 250)"
+        ),
+    )
+    .await;
+    let estimate = get_json(&client, "/api/analysis/essential-expenses/estimate").await;
+    // Only the visible rent counts; the hidden account's credit is still the other leg.
+    assert_eq!(num(&estimate["estimate"]), "900.00");
+    assert_eq!(estimate["monthsObserved"], 1);
+    assert_eq!(estimate["excludedTransferCount"], 1);
 }
 
 #[tokio::test]
@@ -2752,4 +2796,260 @@ async fn profile_refresh_on_yahoo_429_does_not_freeze_new_never_fetched_or_exist
     .await
     .unwrap();
     assert_eq!(old_nodata_after, ("OK".to_owned(), None));
+}
+
+#[tokio::test]
+async fn profile_refresh_classifies_a_share_held_under_its_isin() {
+    use std::collections::BTreeSet;
+    use wiremock::matchers::query_param;
+
+    let yahoo = MockServer::start().await;
+    let boursorama = MockServer::start().await;
+    let justetf = MockServer::start().await;
+
+    // The line's ticker is its ISIN (#1102): there is no symbol to chart, and no fund publishes a
+    // composition for a share. Yahoo indexes the share's own listing under the ISIN.
+    Mock::given(method("GET"))
+        .and(path("/v8/finance/chart/FR0000121014"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(0)
+        .mount(&yahoo)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/finance/search"))
+        .and(query_param("q", "FR0000121014"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "quotes": [{
+                "symbol": "MC.PA",
+                "quoteType": "EQUITY",
+                "isYahooFinance": true,
+                "sector": "Consumer Cyclical"
+            }]
+        })))
+        // One answer says what the line is and gives its sector: asking again could fail and
+        // leave a share without the sector that was just read.
+        .expect(1)
+        .mount(&yahoo)
+        .await;
+
+    let app = TestApp::builder()
+        .with_admin()
+        .env("YAHOO_FINANCE_BASE_URL", yahoo.uri())
+        .env("BOURSORAMA_BASE_URL", boursorama.uri())
+        .env("JUSTETF_BASE_URL", justetf.uri())
+        .spawn()
+        .await;
+
+    let refreshed = app
+        .state
+        .accounts
+        .analysis
+        .profile_runner
+        .refresh_stale(
+            &app.state.db,
+            &BTreeSet::from(["FR0000121014".to_owned()]),
+            1,
+        )
+        .await;
+    assert_eq!(refreshed, 1);
+    let profile: (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = picsou::db::query_as(
+        "SELECT asset_type, status, sector_key, country_key, isin FROM security_profile \
+         WHERE ticker = 'FR0000121014'",
+    )
+    .fetch_one(&app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        profile,
+        (
+            "STOCK".to_owned(),
+            "OK".to_owned(),
+            Some("consumer_cyclical".to_owned()),
+            Some("FR".to_owned()),
+            Some("FR0000121014".to_owned())
+        )
+    );
+}
+
+#[tokio::test]
+async fn profile_refresh_classifies_a_share_whose_ticker_yahoo_does_not_chart_by_its_isin() {
+    use std::collections::BTreeSet;
+    use wiremock::matchers::query_param;
+
+    let yahoo = MockServer::start().await;
+    let boursorama = MockServer::start().await;
+    let justetf = MockServer::start().await;
+    // A broker's own code: Yahoo neither charts it nor indexes it, but the ISIN is known.
+    Mock::given(method("GET"))
+        .and(path("/v8/finance/chart/LVMHX"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&yahoo)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/finance/search"))
+        .and(query_param("q", "FR0000121014"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "quotes": [{
+                "symbol": "MC.PA",
+                "quoteType": "EQUITY",
+                "isYahooFinance": true,
+                "sector": "Consumer Cyclical"
+            }]
+        })))
+        // One answer says what the line is and gives its sector: asking again could fail and
+        // leave a share without the sector that was just read.
+        .expect(1)
+        .mount(&yahoo)
+        .await;
+
+    let app = TestApp::builder()
+        .with_admin()
+        .env("YAHOO_FINANCE_BASE_URL", yahoo.uri())
+        .env("BOURSORAMA_BASE_URL", boursorama.uri())
+        .env("JUSTETF_BASE_URL", justetf.uri())
+        .spawn()
+        .await;
+    picsou::db::query(
+        "INSERT INTO security_profile (ticker, asset_type, isin, status, created_at, updated_at) \
+         VALUES ('LVMHX', 'UNKNOWN', 'FR0000121014', 'NEVER_FETCHED', $1, $1)",
+    )
+    .bind(app.state.clock.now())
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+
+    let refreshed = app
+        .state
+        .accounts
+        .analysis
+        .profile_runner
+        .refresh_stale(&app.state.db, &BTreeSet::from(["LVMHX".to_owned()]), 1)
+        .await;
+    assert_eq!(refreshed, 1);
+    let profile: (String, String, Option<String>, Option<String>) = picsou::db::query_as(
+        "SELECT asset_type, status, sector_key, country_key FROM security_profile \
+         WHERE ticker = 'LVMHX'",
+    )
+    .fetch_one(&app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        profile,
+        (
+            "STOCK".to_owned(),
+            "OK".to_owned(),
+            Some("consumer_cyclical".to_owned()),
+            Some("FR".to_owned())
+        )
+    );
+}
+
+#[tokio::test]
+async fn profile_refresh_leaves_a_new_line_held_under_its_isin_untouched_on_a_yahoo_429() {
+    use std::collections::BTreeSet;
+    use wiremock::matchers::query_param;
+
+    let yahoo = MockServer::start().await;
+    let boursorama = MockServer::start().await;
+    let justetf = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/finance/search"))
+        .and(query_param("q", "FR0000121014"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "60"))
+        .mount(&yahoo)
+        .await;
+
+    let app = TestApp::builder()
+        .with_admin()
+        .env("YAHOO_FINANCE_BASE_URL", yahoo.uri())
+        .env("BOURSORAMA_BASE_URL", boursorama.uri())
+        .env("JUSTETF_BASE_URL", justetf.uri())
+        .spawn()
+        .await;
+
+    let refreshed = app
+        .state
+        .accounts
+        .analysis
+        .profile_runner
+        .refresh_stale(
+            &app.state.db,
+            &BTreeSet::from(["FR0000121014".to_owned()]),
+            1,
+        )
+        .await;
+    assert_eq!(refreshed, 0);
+    // The search by ISIN arms the cooldown like any other Yahoo call: no NO_DATA row is written,
+    // so the line is looked up again as soon as the cooldown clears.
+    let rows: i64 = picsou::db::query_scalar(
+        "SELECT count(*) FROM security_profile WHERE ticker = 'FR0000121014'",
+    )
+    .fetch_one(&app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn analysis_endpoints_never_fetch_crypto_logos_and_batch_property_debts() {
+    let coingecko = MockServer::start().await;
+    // Before this fix, pyramid and projection called holdings_of -> logos_for -> CoinGecko::logo_urls
+    // on every CRYPTO account even though analysis discards logos completely.
+    Mock::given(method("GET"))
+        .and(path("/coins/markets"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&coingecko)
+        .await;
+
+    let app = TestApp::builder()
+        .with_admin()
+        .env("COINGECKO_BASE_URL", coingecko.uri())
+        .spawn()
+        .await;
+    let (member_id, client) = signed_in(&app, "alice").await;
+
+    let crypto = simple(&app, member_id, "CRYPTO", "0").await;
+    holding(&app, crypto, "BTC", "0.5", None).await;
+    price(&app, "BTC", "60000").await;
+
+    let pea = simple(&app, member_id, "PEA", "0").await;
+    holding(&app, pea, "CW8", "10", None).await;
+    price(&app, "CW8", "500").await;
+
+    let house = simple(&app, member_id, "REAL_ESTATE", "300000").await;
+    let loan_a = simple(&app, member_id, "LOAN", "70000").await;
+    let loan_b = simple(&app, member_id, "LOAN", "30000").await;
+    sql(
+        &app,
+        &format!(
+            "INSERT INTO debt (account_id, member_id, borrowed_amount, linked_account_id) VALUES \
+             ({loan_a}, {member_id}, 100000, {house}), \
+             ({loan_b}, {member_id}, 50000, {house}); \
+             INSERT INTO goal (id, member_id, name, type, monthly_amount) VALUES \
+             (901, {member_id}, 'DCA PEA', 'RECURRING_INVESTMENT', 300), \
+             (902, {member_id}, 'DCA Crypto', 'RECURRING_INVESTMENT', 100); \
+             INSERT INTO goal_account (goal_id, account_id) VALUES \
+             (901, {pea}), (902, {crypto})"
+        ),
+    )
+    .await;
+
+    let pyramid = get_json(&client, "/api/analysis/pyramid").await;
+    assert_eq!(num(&pyramid["totalAssetsEur"]), "235000.00");
+    assert_eq!(num(&pyramid["score"]["loanToValue"]), "33.33");
+    assert_eq!(dec(&tier(&pyramid, "CRYPTO")["valueEur"]), d("30000.00"));
+
+    let div = get_json(&client, "/api/analysis/diversification").await;
+    assert_eq!(num(&div["totalValueEur"]), "5000.00");
+
+    let proj = get_json(&client, "/api/analysis/projection?years=10").await;
+    assert_eq!(proj["years"], 10);
+    assert_eq!(num(&proj["monthlyInflowEur"]), "400.00");
 }

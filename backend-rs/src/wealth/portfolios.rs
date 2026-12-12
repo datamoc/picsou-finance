@@ -93,7 +93,11 @@ async fn list_portfolios(
     let mut by_portfolio: HashMap<i64, Vec<VirtualPortfolioAccountView>> = HashMap::new();
     for item in linked {
         let bal = item.current_balance.to_f64().unwrap_or(0.0);
-        let signed = if item.account_type == "LOAN" { -bal.abs() } else { bal };
+        let signed = if item.account_type == "LOAN" {
+            -bal.abs()
+        } else {
+            bal
+        };
         by_portfolio
             .entry(item.portfolio_id)
             .or_default()
@@ -187,7 +191,10 @@ async fn create_portfolio(
         .await?;
     }
 
-    Ok((StatusCode::CREATED, axum::Json(serde_json::json!({ "id": id }))))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(serde_json::json!({ "id": id })),
+    ))
 }
 
 async fn update_portfolio(
@@ -205,7 +212,12 @@ async fn update_portfolio(
          WHERE id = $5 AND member_id = $6",
     )
     .bind(req.name.trim())
-    .bind(req.description.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(&color)
     .bind(now)
     .bind(id)
@@ -241,14 +253,13 @@ async fn delete_portfolio(
     auth: Auth,
     AxumPath(id): AxumPath<i64>,
 ) -> AppResult<StatusCode> {
-    let affected = crate::db::query(
-        "DELETE FROM virtual_portfolio WHERE id = $1 AND member_id = $2",
-    )
-    .bind(id)
-    .bind(auth.member_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let affected =
+        crate::db::query("DELETE FROM virtual_portfolio WHERE id = $1 AND member_id = $2")
+            .bind(id)
+            .bind(auth.member_id)
+            .execute(&state.db)
+            .await?
+            .rows_affected();
     if affected == 0 {
         return Err(AppError::NotFound("Virtual portfolio not found".to_owned()));
     }
