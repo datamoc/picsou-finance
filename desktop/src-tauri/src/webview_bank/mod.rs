@@ -9,6 +9,7 @@ pub mod amex;
 pub mod amex_parsers;
 pub mod bnp;
 pub mod bnp_parsers;
+mod renewal;
 pub mod revolut;
 pub mod revolut_parsers;
 

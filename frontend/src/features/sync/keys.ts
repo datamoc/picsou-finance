@@ -20,6 +20,7 @@ export const syncKeys = {
   natixis: () => [...syncKeys.all, 'natixis'] as const,
   boursoPasskey: () => [...syncKeys.all, 'bourso-passkey'] as const,
   natixisPasskey: () => [...syncKeys.all, 'natixis-passkey'] as const,
+  premiereBrique: () => [...syncKeys.all, 'premiere-brique'] as const,
   cic: () => [...syncKeys.all, 'cic'] as const,
   amex: () => [...syncKeys.all, 'amex'] as const,
   fortuneo: () => [...syncKeys.all, 'fortuneo'] as const,

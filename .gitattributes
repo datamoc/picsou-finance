@@ -2,3 +2,5 @@
 # turns the shebang into `#!/bin/sh\r`, and the container then fails at exec with
 # "no such file or directory" (seen with docker/entrypoint.sh).
 *.sh text eol=lf
+# Stylesheets too: the Astryx setup test reads index.css and expects LF lines.
+*.css text eol=lf

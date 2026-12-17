@@ -1,6 +1,6 @@
 # Feature: Desktop app
 
-> Last updated: 2026-12-03
+> Last updated: 2026-12-16
 
 ## Opening the unsigned desktop app (macOS Gatekeeper & Windows SmartScreen)
 
@@ -36,6 +36,11 @@ Picsou is a free, open-source, self-hosted project and does not yet pay for an A
   systemd's udev rules grant on a desktop session. If the passkey window says your account may
   not open the key, install your distribution's FIDO rules (`libfido2-1` on Debian and Ubuntu),
   then unplug the key and plug it in again.
+
+The Linux shell uses GTK 3 and WebKitGTK 4.1. Tauri 2.13 updates their Rust bindings so
+the window and tray use a version of the `glib` crate that fixes
+[RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html).
+The desktop release tests check every copy in `desktop/src-tauri/Cargo.lock`.
 
 ## Context
 
@@ -186,6 +191,15 @@ no external database process, and no bundled PostgreSQL server.
     silence), and why a sign-in cannot go on (no passkey for the bank, PIN missing or blocked). The
     window polls `passkey_view` and answers with `passkey_answer`; only it may call them
     ([ADR](../decisions/2026-11-26-passkey-security-keys-on-linux.md)).
+- On a later read, BNP Paribas and Hello bank! can return a cookie renewal after
+  the session check, and Amex after the balance is parsed. The bridge keeps
+  the original cookie scope. A subsequent collection failure can return
+  `sessionState` and `collectionError` without any accounts. The backend
+  encrypts the renewal independently from the failed import.
+  Revolut keeps its cookies in memory. A successful refresh updates the
+  current session before harvesting accounts. A failed refresh stops the
+  read. A temporary outage leaves the session available for another sync.
+  Disconnecting or signing in again supersedes an in-flight response.
 - **Remaining Chromium sidecars** (amundi, banque-populaire, bourse-direct, caisse-epargne, corum,
   fortuneo, lbp, tr): `fetch_runtime.py` bundles `runtime/python/` (python-build-standalone,
   SHA-256 checked, Tk/IDLE/pip/headers trimmed, `bin/python3` flattened) and `runtime/sidecars/`
@@ -297,8 +311,10 @@ every 6 h, and offers "Install Picsou x.y.z" in the tray **and** inside the main
   return `enabled: false`, `install_desktop_update` returns an error, and the background watcher is
   not started. When `update::enabled` is true, the shell also emits `desktop-update-status` to the
   `main` window whenever the background watcher or an install changes state. When a newer release
-  is available, a quiet banner (`DesktopUpdateBanner`) appears at the top of the main content area
-  on every page with an Install action and a close button; dismissing it persists the version in
+  is available, a quiet banner (`DesktopUpdateBanner`, an Astryx `Banner` on the neutral wash)
+  appears at the top of the main content area on every page with an Install action and a close
+  button. The close button leaves while the installer runs, so the banner, the only sign of it,
+  cannot be hidden then. Dismissing it persists the version in
   `useAppStore` so the banner stays hidden for that version and returns only for a newer one. In
   **Settings → System**, "Check for updates" runs `check_desktop_update` (instead of the Docker
   backend instance-status check) and shows either "Up to date" or the available version with an
@@ -315,6 +331,8 @@ every 6 h, and offers "Install Picsou x.y.z" in the tray **and** inside the main
   purpose. CI (`test_desktop_release.py`) and `make release` (`desktop_release.py check-versions`)
   keep `frontend/package.json` and both Rust crates aligned on `main`, so local `make desktop`
   builds do not fall behind installed releases and trigger the downgrade guard.
+- CI transfers the compressed installers and updater archives between jobs without a
+  second compression pass. The release build profile and signing process stay the same.
 - Before uploading, the `publish` job copies each installer to a version-less name
   (`Picsou-macOS-arm64.dmg`, `Picsou-Windows-x64.exe`, `Picsou-Linux-x64.AppImage`, with no `.sig`
   file) while leaving the versioned files and `latest.json` untouched. The direct download links in
