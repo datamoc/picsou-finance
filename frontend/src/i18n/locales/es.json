@@ -183,6 +183,12 @@
     }
   },
   "accounts": {
+    "holders": {
+      "title": "Titulares",
+      "hint": "A nombre de quién está esta cuenta. Es solo una indicación: no cambia los totales ni los accesos. Sin selección, la cuenta está a tu nombre.",
+      "all": "Todos",
+      "saveError": "No se han podido guardar los titulares."
+    },
     "corumLifeOperation": {
       "scheduledPayment": "Aportación programada",
       "subscription": "Aportación inicial",

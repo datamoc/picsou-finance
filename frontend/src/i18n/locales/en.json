@@ -196,6 +196,12 @@
     "deleteConfirm": "Delete this transaction? This action cannot be undone."
   },
   "accounts": {
+    "holders": {
+      "title": "Account holders",
+      "hint": "Whose name this account is in. A label only: it changes neither totals nor access. With none selected, the account is in your name.",
+      "all": "Everyone",
+      "saveError": "Could not save the account holders."
+    },
     "corumLifeOperation": {
       "scheduledPayment": "Scheduled payment",
       "subscription": "Initial payment",

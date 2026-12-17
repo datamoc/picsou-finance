@@ -30,6 +30,8 @@ interface AccountCardProps {
   account: Account
   /** A closed peer loan: still in the list under Receivables, but no longer active. */
   closed?: boolean
+  /** Name the holders: only useful where the list holds accounts of different people. */
+  showHolders?: boolean
   /** Optional in-flow action bar (e.g. reorder/collapse controls), never overlapping the header. */
   footer?: ReactNode
   /** Preferred navigation target: renders the account title as a stretched Link over the card. */
@@ -90,7 +92,7 @@ function PropertyAvatar({ kind, color }: { kind: PropertyKind; color: string }) 
   )
 }
 
-export function AccountCard({ account, closed = false, footer, to, onClick }: AccountCardProps) {
+export function AccountCard({ account, closed = false, showHolders = false, footer, to, onClick }: AccountCardProps) {
   const { t } = useTranslation()
   const money = useMoney()
   const institutionLogoUrl = useInstitutionLogoUrl()
@@ -181,6 +183,11 @@ export function AccountCard({ account, closed = false, footer, to, onClick }: Ac
           </div>
           {subtitle && (
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+          )}
+          {showHolders && account.holders && (
+            <p className="truncate text-xs text-muted-foreground">
+              {account.holders.map((holder) => holder.displayName).join(' · ')}
+            </p>
           )}
           <div className="mt-2">
             <CurrencyDisplay

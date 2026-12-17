@@ -53,6 +53,10 @@ column	account_display_pref	list_collapsed	bool
 column	account_display_pref	list_position	int4
 column	account_display_pref	member_id	int8
 column	account_display_pref	updated_at	timestamptz
+column	account_holder	account_id	int8
+column	account_holder	created_at	timestamptz
+column	account_holder	id	int8
+column	account_holder	member_id	int8
 column	account_holding	account_id	int8
 column	account_holding	average_buy_in	numeric
 column	account_holding	created_at	timestamptz

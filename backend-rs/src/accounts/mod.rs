@@ -6,6 +6,7 @@ pub mod connection;
 pub mod dashboard;
 pub mod dto;
 pub mod history;
+pub mod holders;
 pub mod holdings;
 pub mod institution_logo;
 pub mod instrument_logo;
@@ -71,6 +72,7 @@ pub fn register(routes: &mut Routes) {
         )
         .delete("/api/accounts/{id}", connection::delete_account)
         .post("/api/accounts/{id}/restore", connection::restore_account)
+        .put("/api/accounts/{id}/holders", holders::replace_holders)
         .get("/api/accounts/{id}/ownership", ownership::get_ownership)
         .put("/api/accounts/{id}/ownership", ownership::replace_ownership)
         .get("/api/dashboard", dashboard::get_dashboard)

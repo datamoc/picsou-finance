@@ -720,3 +720,44 @@ describe('AccountsPage lazy AddAccountModal', () => {
     expect(useHistory).toHaveBeenCalledWith([1], 1200, true)
   })
 })
+
+describe('AccountsPage - account holders', () => {
+  const me = { memberId: 1, displayName: 'Camille', avatarColor: '#6366f1' }
+  const other = { memberId: 2, displayName: 'Sacha', avatarColor: '#22c55e' }
+
+  beforeEach(() => {
+    useAccounts.mockReset()
+    useHistory.mockReset()
+    usePeerLoansOverview.mockReturnValue({ data: undefined })
+    useHistory.mockReturnValue({ data: [], isLoading: false })
+  })
+
+  it('filters the list on a holder', () => {
+    useAccounts.mockReturnValue({
+      data: [
+        { ...investmentAccount(1, 'PEA', 1000), holders: [me] },
+        { ...investmentAccount(2, 'PER', 500), holders: [me, other] },
+      ],
+      isLoading: false,
+    })
+    render(<AccountsPage />)
+    expect(screen.getByText('Compte 1')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sacha' }))
+
+    expect(screen.queryByText('Compte 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Compte 2')).toBeInTheDocument()
+    expect(screen.getByText('Camille · Sacha')).toBeInTheDocument()
+  })
+
+  it('offers no filter while every account is in the same name', () => {
+    useAccounts.mockReturnValue({
+      data: [{ ...investmentAccount(1, 'PEA', 1000), holders: [me] }],
+      isLoading: false,
+    })
+    render(<AccountsPage />)
+
+    expect(screen.queryByRole('button', { name: 'accounts.holders.all' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Camille')).not.toBeInTheDocument()
+  })
+})

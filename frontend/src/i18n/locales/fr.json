@@ -196,6 +196,12 @@
     "deleteConfirm": "Supprimer cette transaction ? Cette action est irréversible."
   },
   "accounts": {
+    "holders": {
+      "title": "Titulaires",
+      "hint": "Au nom de qui est ce compte. C’est une simple mention : elle ne change ni les totaux ni les accès. Sans choix, le compte est à votre nom.",
+      "all": "Tous",
+      "saveError": "Impossible d’enregistrer les titulaires."
+    },
     "corumLifeOperation": {
       "scheduledPayment": "Versement programmé",
       "subscription": "Versement initial",

@@ -1204,6 +1204,10 @@ handlers.set(key('POST', '/accounts/11/valuation/refresh'), () => ({
   ],
 }))
 
+handlers.set(key('PUT', '/accounts/:id/holders'), (config) => ({
+  id: Number(config.url?.split('/').at(-2)),
+  holders: [{ memberId: 1, displayName: 'Demo', avatarColor: '#6366f1' }],
+}))
 handlers.set(key('GET', '/accounts/:id/ownership'), () => ({
   shares: [{ memberId: 1, displayName: 'Demo', avatarColor: '#6366f1', sharePercent: 100, isOwner: true }],
   totalAssigned: 100,

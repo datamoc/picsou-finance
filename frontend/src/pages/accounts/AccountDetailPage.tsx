@@ -45,6 +45,7 @@ import {
 } from '@/features/peer-loans/hooks'
 import { extractErrorMessage, formatApiError, getErrorCode } from '@/lib/errors'
 import { OwnershipEditor } from '@/components/property/OwnershipEditor'
+import { HoldersEditor } from '@/components/shared/HoldersEditor'
 import { SavingsConfigSection } from '@/features/savings/SavingsConfigSection'
 import { useSavingsSuggestions } from '@/features/savings/hooks'
 import { PropertyDetailSection } from '@/components/property/PropertyDetailSection'
@@ -577,6 +578,8 @@ export function AccountDetailPage() {
         </CardContent>
         </Card>
       ) : null}
+
+      {account && <HoldersEditor account={account} />}
 
       {/* Loan detail */}
       {isLoan && account && <LoanDetailSection accountId={account.id} />}
