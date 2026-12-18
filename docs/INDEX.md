@@ -115,6 +115,7 @@
 | 2026-12-14 | [Share the scheduled import path for bank connectors](./decisions/2026-12-14-scheduled-sidecars.md) | Active |
 | 2026-12-14 | [Keep a Natixis renewal when plan collection fails](./decisions/2026-12-14-natixis-renewal.md) | Active |
 | 2026-12-16 | [Redesign the interface on Astryx, with Hubot Sans and Libre Franklin](./decisions/2026-12-16-astryx-redesign.md) | Active |
+| 2026-12-18 | [A connector may exist only in Picsou Desktop](./decisions/2026-12-18-desktop-only-connectors.md) | Active |
 
 ## Feature notes
 
@@ -195,6 +196,7 @@
 | Logos beside holding tickers (crypto: batched CoinGecko lookup; shares/ETFs: Yahoo quote page, stored in PostgreSQL) | 2026-12-16 | [holding-logos.md](./features/holding-logos.md) |
 | La Banque Postale sync (sidecar replacing Enable Banking) | 2026-12-15 | [la-banque-postale.md](./features/la-banque-postale.md) |
 | BNP Paribas / Hello bank! sync (sidecar, unverified) | 2026-12-15 | [bnp-paribas.md](./features/bnp-paribas.md) |
+| Crédit Agricole sync (Picsou Desktop, backend only) | 2026-12-18 | [credit-agricole.md](./features/credit-agricole.md) |
 | Add Account modal (unified sync + manual) | 2026-11-28 | [add-account-modal.md](./features/add-account-modal.md) |
 | Account visibility (hidden accounts, `/sync` “All current accounts” tab) | 2026-07-15 | [account-visibility.md](./features/account-visibility.md) |
 | Restore soft-deleted accounts | 2026-12-16 | [account-restore.md](./features/account-restore.md) |

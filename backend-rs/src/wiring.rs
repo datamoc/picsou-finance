@@ -650,6 +650,9 @@ impl ConnectionRemoval for SyncConnectionRemoval {
             K::Fortuneo => delete_sidecar(&mut *conn, SidecarBank::Fortuneo, member_id).await?,
             K::Corum => delete_sidecar(&mut *conn, SidecarBank::Corum, member_id).await?,
             K::Bnp => delete_sidecar(&mut *conn, SidecarBank::Bnp, member_id).await?,
+            K::CreditAgricole => {
+                delete_sidecar(&mut *conn, SidecarBank::CreditAgricole, member_id).await?
+            }
             K::Bricks => delete_sidecar(&mut *conn, SidecarBank::Bricks, member_id).await?,
             K::PremiereBrique => {
                 // A sign-in still waiting on the sidecar must not bring the connection back: the
@@ -1409,6 +1412,9 @@ impl SidecarSources for ConnectorSidecars {
             Some(Bank::Amex) => connectors::amex::resync_reporting(state, member_id).await,
             Some(Bank::Amundi) => connectors::amundi::resync_reporting(state, member_id).await,
             Some(Bank::Bnp) => connectors::bnp::resync_reporting(state, member_id).await,
+            Some(Bank::CreditAgricole) => {
+                connectors::credit_agricole::resync_reporting(state, member_id).await
+            }
             Some(Bank::BourseDirect) => {
                 connectors::bourse_direct::resync_reporting(state, member_id).await
             }

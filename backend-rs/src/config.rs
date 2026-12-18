@@ -696,6 +696,13 @@ pub const NATIVE_SIDECAR_SERVICES: &[&str] = &[
     "sofidy-auth",
 ];
 
+/// Connectors whose sign-in exists only in Picsou Desktop (a native WebView window): service name and
+/// URL variable. They have no Docker image, Compose service or Helm entry, so they are not rows of
+/// sidecars.tsv and have no default URL: the Desktop shell sets the variable, and without it
+/// `Config::sidecar_url` answers `None`, which the connector reports as unavailable here.
+pub const DESKTOP_ONLY_SIDECARS: &[[&str; 2]] =
+    &[["credit-agricole-auth", "CREDIT_AGRICOLE_AUTH_URL"]];
+
 /// Sidecar compose service name, its URL variable, the production default and the dev default:
 /// the rows of sidecars.tsv, which the Helm chart check and the workflow tests read too.
 pub fn sidecars() -> impl Iterator<Item = [&'static str; 4]> {
@@ -918,6 +925,11 @@ impl Config {
                 };
                 (name, value)
             })
+            .chain(
+                DESKTOP_ONLY_SIDECARS
+                    .iter()
+                    .filter_map(|[name, var]| env.get(var).map(|value| (*name, value.to_owned()))),
+            )
             .collect();
 
         let log_file = Self::log_file_of(env);
@@ -1215,6 +1227,17 @@ mod tests {
         // Browser-based sidecars keep their HTTP defaults.
         assert_eq!(on.sidecar_url("tr-auth"), Some("http://tr-auth:8001"));
         assert_eq!(on.sidecar_url("bnp-auth"), Some("http://bnp-auth:8001"));
+
+        // A Desktop-only connector has no default URL: it exists only when the shell sets it.
+        assert_eq!(on.sidecar_url("credit-agricole-auth"), None);
+        let mut desktop = base_env();
+        desktop.set("CREDIT_AGRICOLE_AUTH_URL", "http://127.0.0.1:49152");
+        assert_eq!(
+            Config::load(&desktop)
+                .unwrap()
+                .sidecar_url("credit-agricole-auth"),
+            Some("http://127.0.0.1:49152")
+        );
 
         // Explicit per-bank URL overrides APP_NATIVE_SIDECARS.
         env.set("BOURSO_AUTH_URL", "http://127.0.0.1:8004");

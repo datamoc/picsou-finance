@@ -13,6 +13,7 @@ pub mod caisse_epargne;
 pub mod cic;
 pub mod cmes;
 pub mod corum;
+pub mod credit_agricole;
 pub mod degiro;
 pub mod fortuneo;
 pub mod lbp;
@@ -44,6 +45,7 @@ pub fn register(routes: &mut Routes) {
     amundi::register(routes);
     banque_populaire::register(routes);
     bnp::register(routes);
+    credit_agricole::register(routes);
     bourse_direct::register(routes);
     bourso::register(routes);
     bricks::register(routes);
@@ -144,6 +146,9 @@ pub async fn recover_interrupted_syncs(state: &AppState) -> anyhow::Result<()> {
     bnp::recover_interrupted_syncs(state)
         .await
         .map_err(|e| recovery_failed("bnp", e))?;
+    credit_agricole::recover_interrupted_syncs(state)
+        .await
+        .map_err(|e| recovery_failed("credit_agricole", e))?;
     bourse_direct::recover_interrupted_syncs(state)
         .await
         .map_err(|e| recovery_failed("bourse_direct", e))?;

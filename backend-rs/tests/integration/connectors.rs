@@ -15,6 +15,7 @@ mod caisse_epargne;
 mod cic;
 mod cmes;
 mod corum;
+mod credit_agricole;
 mod degiro;
 mod fortuneo;
 mod lbp;

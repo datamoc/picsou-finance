@@ -218,6 +218,10 @@ pub enum SidecarBank {
     /// access is set up.
     Cmes,
     Corum,
+    /// Crédit Agricole (regional banks, Paris Île-de-France first). The member signs in inside a
+    /// Picsou Desktop WebView on the bank's own page (identifier, keypad, Sécuripass), so no
+    /// credential, keypad position or code ever reaches Picsou and none of those codes is declared.
+    CreditAgricole,
     Fortuneo,
     /// Natixis always asks for a second factor (SMS, voice call or e-mail code), so no stored
     /// password can log in again unattended: an expired session waits for the saver to reconnect.
@@ -250,6 +254,7 @@ impl SidecarBank {
         SidecarBank::Cic,
         SidecarBank::Cmes,
         SidecarBank::Corum,
+        SidecarBank::CreditAgricole,
         SidecarBank::Fortuneo,
         SidecarBank::Natixis,
         SidecarBank::PremiereBrique,
@@ -273,6 +278,7 @@ impl SidecarBank {
             Self::Cic => "cic",
             Self::Cmes => "cmes",
             Self::Corum => "corum",
+            Self::CreditAgricole => "credit-agricole",
             Self::Fortuneo => "fortuneo",
             Self::Natixis => "natixis",
             Self::PremiereBrique => "premiere-brique",
@@ -296,6 +302,7 @@ impl SidecarBank {
             | SidecarBank::BanquePopulaire
             | SidecarBank::Bnp
             | SidecarBank::Bricks
+            | SidecarBank::CreditAgricole
             | SidecarBank::Lbp
             | SidecarBank::PremiereBrique
             | SidecarBank::TradeRepublic => matches!(error, SessionExpired | InvalidSessionState),
@@ -335,6 +342,7 @@ impl SidecarBank {
             SidecarBank::Cic => "CIC",
             SidecarBank::Cmes => "CMES",
             SidecarBank::Corum => "CORUM",
+            SidecarBank::CreditAgricole => "CREDIT_AGRICOLE",
             SidecarBank::Fortuneo => "FORTUNEO",
             SidecarBank::Natixis => "NATIXIS",
             SidecarBank::PremiereBrique => "PREMIERE_BRIQUE",
@@ -359,6 +367,7 @@ impl SidecarBank {
             SidecarBank::Cic => "CIC",
             SidecarBank::Cmes => "Crédit Mutuel Épargne Salariale",
             SidecarBank::Corum => "CORUM",
+            SidecarBank::CreditAgricole => "Crédit Agricole",
             SidecarBank::Fortuneo => "Fortuneo",
             SidecarBank::Natixis => "Natixis Interépargne",
             SidecarBank::PremiereBrique => "La Première Brique",
@@ -383,6 +392,7 @@ impl SidecarBank {
             SidecarBank::Cic => "cic-auth",
             SidecarBank::Cmes => "cmes-auth",
             SidecarBank::Corum => "corum-auth",
+            SidecarBank::CreditAgricole => "credit-agricole-auth",
             SidecarBank::Fortuneo => "fortuneo-auth",
             SidecarBank::Natixis => "natixis-auth",
             SidecarBank::PremiereBrique => "premiere-brique-auth",
@@ -874,6 +884,38 @@ impl SidecarBank {
                 (InvalidData, "CORUM returned invalid portfolio data"),
                 (UpstreamUnavailable, "CORUM is temporarily unavailable"),
                 (InternalError, "CORUM is temporarily unavailable"),
+            ],
+            SidecarBank::CreditAgricole => &[
+                (
+                    SessionExpired,
+                    "The Crédit Agricole session expired, reconnect to resume syncing",
+                ),
+                (
+                    InvalidSessionState,
+                    "The stored Crédit Agricole session is unusable",
+                ),
+                (
+                    AuthAttemptExpired,
+                    "This Crédit Agricole sign-in attempt expired. Start again.",
+                ),
+                (
+                    ActionRequired,
+                    "Crédit Agricole asks for an action on its website before Picsou can read the accounts",
+                ),
+                (
+                    PortfolioIncomplete,
+                    "Crédit Agricole returned incomplete accounts",
+                ),
+                (
+                    UpstreamFormatChanged,
+                    "The Crédit Agricole data format changed",
+                ),
+                (InvalidData, "Crédit Agricole returned invalid account data"),
+                (
+                    UpstreamUnavailable,
+                    "Crédit Agricole is temporarily unavailable",
+                ),
+                (InternalError, "Crédit Agricole is temporarily unavailable"),
             ],
             SidecarBank::Fortuneo => &[
                 (InvalidCredentials, "Fortuneo rejected the credentials"),

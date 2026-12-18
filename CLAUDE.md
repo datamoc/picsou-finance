@@ -8,6 +8,14 @@ the guard tests (`frontend/src/conventions.test.ts`, `frontend/src/design-guardr
 `.github/tests/test_repo_conventions.py` through `make test-repo`,
 `backend-rs/tests/integration/foundation/`) enforce the mechanical rules. This file holds only what they cannot check.
 
+## Whose fork this is
+
+This checkout is a personal fork, developed above all for its owner's own use, which is the **desktop app**
+(Picsou Desktop on Windows). Build and verify for Desktop first. Docker, Helm and sidecar images are
+secondary here: do not propose them, and a connector may ship Desktop-only
+([ADR](docs/decisions/2026-12-18-desktop-only-connectors.md)). Anything meant for the upstream repository
+still follows [`CONTRIBUTING.md`](CONTRIBUTING.md), and this section stays out of those pull requests.
+
 ## Before you code
 
 - Read the feature note in `docs/features/` for the area you touch, and check `docs/decisions/`

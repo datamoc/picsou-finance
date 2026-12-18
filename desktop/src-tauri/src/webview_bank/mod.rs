@@ -10,6 +10,8 @@ pub mod amex_parsers;
 pub mod bnp;
 pub mod bnp_parsers;
 pub mod linxea;
+pub mod ca;
+pub mod ca_parsers;
 mod renewal;
 pub mod revolut;
 pub mod revolut_parsers;
@@ -34,11 +36,18 @@ use crate::passkey;
 use crate::supervisor::LOOPBACK;
 use amex::AmexWebviewManager;
 use bnp::{ApiError, BnpWebviewManager};
+use ca::CaWebviewManager;
 use linxea::LinxeaWebviewManager;
 use revolut::RevolutWebviewManager;
 
 /// Sidecar services natively served by this WebView bridge on Desktop (removed from unavailable).
-pub const PROVIDED_SERVICES: &[&str] = &["bnp-auth", "amex-auth", "revolut-auth", "linxea-auth"];
+pub const PROVIDED_SERVICES: &[&str] = &[
+    "bnp-auth",
+    "amex-auth",
+    "revolut-auth",
+    "linxea-auth",
+    "credit-agricole-auth",
+];
 
 const API_KEY_HEADER: &str = "X-Picsou-Sidecar-Key";
 const AUTH_CHALLENGE: &str = "Picsou-Sidecar-Key";
@@ -50,6 +59,7 @@ struct BridgeState {
     amex: Arc<AmexWebviewManager>,
     linxea: Arc<LinxeaWebviewManager>,
     revolut: Arc<RevolutWebviewManager>,
+    ca: Arc<CaWebviewManager>,
 }
 
 /// The passkey route has its own state, so that tests can serve it without a running app.
@@ -68,6 +78,7 @@ pub struct WebviewBridge {
     amex: Arc<AmexWebviewManager>,
     linxea: Arc<LinxeaWebviewManager>,
     revolut: Arc<RevolutWebviewManager>,
+    ca: Arc<CaWebviewManager>,
     shutdown: Option<oneshot::Sender<()>>,
 }
 
@@ -92,7 +103,12 @@ impl WebviewBridge {
         format!("{}/passkey", self.url)
     }
 
+    pub fn credit_agricole_url(&self) -> String {
+        format!("{}/credit-agricole", self.url)
+    }
+
     pub fn stop(&mut self) {
+        self.ca.close_all(&self.app);
         self.bnp.close_all(&self.app);
         self.amex.close_all(&self.app);
         self.linxea.close_all(&self.app);
@@ -114,6 +130,7 @@ pub fn start(app: AppHandle, api_key: String) -> io::Result<WebviewBridge> {
     let linxea = Arc::new(LinxeaWebviewManager::new());
     let revolut = Arc::new(RevolutWebviewManager::new());
     let passkey_routes = passkey_router(api_key.clone(), passkey::system(app.clone()));
+    let ca = Arc::new(CaWebviewManager::new());
     let state = Arc::new(BridgeState {
         app: app.clone(),
         api_key,
@@ -121,6 +138,7 @@ pub fn start(app: AppHandle, api_key: String) -> io::Result<WebviewBridge> {
         amex: Arc::clone(&amex),
         linxea: Arc::clone(&linxea),
         revolut: Arc::clone(&revolut),
+        ca: Arc::clone(&ca),
     });
 
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
@@ -159,6 +177,7 @@ pub fn start(app: AppHandle, api_key: String) -> io::Result<WebviewBridge> {
         amex,
         linxea,
         revolut,
+        ca,
         shutdown: Some(shutdown_tx),
     })
 }
@@ -195,6 +214,18 @@ fn build_router(state: Arc<BridgeState>) -> axum::Router {
             post(linxea_webview_cancel),
         )
         .route("/linxea/accounts", post(linxea_accounts))
+        // Crédit Agricole
+        .route("/credit-agricole/health", get(health))
+        .route("/credit-agricole/webview/start", post(ca_webview_start))
+        .route(
+            "/credit-agricole/webview/status/{process_id}",
+            get(ca_webview_status),
+        )
+        .route(
+            "/credit-agricole/webview/cancel/{process_id}",
+            post(ca_webview_cancel),
+        )
+        .route("/credit-agricole/accounts", post(ca_accounts))
         // Revolut
         .route("/revolut/health", get(health))
         .route("/revolut/webview/start", post(revolut_webview_start))
@@ -619,6 +650,64 @@ async fn bnp_accounts(
         return unauthorized_response();
     }
     match state.bnp.accounts(&body.session_state).await {
+        Ok(reply) => (StatusCode::OK, Json(reply)).into_response(),
+        Err(err) => error_response(err),
+    }
+}
+
+// ─── Crédit Agricole routes ──────────────────────────────────────────────────
+
+async fn ca_webview_start(State(state): State<Arc<BridgeState>>, headers: HeaderMap) -> Response {
+    if !sidecar_key_valid(&headers, &state.api_key) {
+        return unauthorized_response();
+    }
+    match state.ca.start_login(state.app.clone()).await {
+        Ok(reply) => (StatusCode::OK, Json(reply)).into_response(),
+        Err(err) => error_response(err),
+    }
+}
+
+async fn ca_webview_status(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Path(process_id): Path<String>,
+) -> Response {
+    if !sidecar_key_valid(&headers, &state.api_key) {
+        return unauthorized_response();
+    }
+    match state.ca.get_status(&process_id) {
+        Ok(reply) => (StatusCode::OK, Json(reply)).into_response(),
+        Err(err) => error_response(err),
+    }
+}
+
+async fn ca_webview_cancel(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Path(process_id): Path<String>,
+) -> Response {
+    if !sidecar_key_valid(&headers, &state.api_key) {
+        return unauthorized_response();
+    }
+    let cancelled = state.ca.cancel(&state.app, &process_id);
+    (StatusCode::OK, Json(json!({ "cancelled": cancelled }))).into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CaAccountsRequest {
+    session_state: String,
+}
+
+async fn ca_accounts(
+    State(state): State<Arc<BridgeState>>,
+    headers: HeaderMap,
+    Json(body): Json<CaAccountsRequest>,
+) -> Response {
+    if !sidecar_key_valid(&headers, &state.api_key) {
+        return unauthorized_response();
+    }
+    match state.ca.accounts(&body.session_state).await {
         Ok(reply) => (StatusCode::OK, Json(reply)).into_response(),
         Err(err) => error_response(err),
     }

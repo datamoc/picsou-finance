@@ -330,6 +330,7 @@ pub fn start(
         let linxea_url = bridge.linxea_url();
         let revolut_url = bridge.revolut_url();
         let passkey_url = bridge.passkey_url();
+        let credit_agricole_url = bridge.credit_agricole_url();
         {
             let mut s = stack.lock().unwrap_or_else(|e| e.into_inner());
             if s.stopping {
@@ -346,6 +347,7 @@ pub fn start(
         if cfg!(any(windows, target_os = "linux")) {
             env.push((PASSKEY_URL_VARIABLE.to_owned(), passkey_url));
         }
+        env.push(("CREDIT_AGRICOLE_AUTH_URL".to_owned(), credit_agricole_url));
         env.push(("APP_SIDECAR_API_KEY".to_owned(), sidecar_key.clone()));
     }
     let config = Config::load(&Env::from_map(env))
