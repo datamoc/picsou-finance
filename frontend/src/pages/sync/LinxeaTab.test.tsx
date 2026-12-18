@@ -228,7 +228,7 @@ describe("LinxeaTab authentication flow", () => {
 
     expect(
       await screen.findByRole("button", { name: "sync.linxea.syncing" })
-    ).toBeDisabled()
+    ).toHaveAttribute("aria-disabled", "true")
     rejectSync({})
     expect(
       await screen.findByText("sync.linxea.errors.serverError")

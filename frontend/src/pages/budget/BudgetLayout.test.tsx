@@ -38,7 +38,7 @@ describe('BudgetLayout', () => {
     uncategorized.data = []
   })
 
-  it('links the four tabs and marks the current one', () => {
+  it('links the five tabs and marks the current one', () => {
     renderAt('/budget/transactions')
 
     const nav = screen.getByRole('navigation', { name: 'budget.title' })
@@ -48,6 +48,7 @@ describe('BudgetLayout', () => {
       '/budget/transactions',
       '/budget/subscriptions',
       '/budget/envelopes',
+      '/budget/events',
     ])
     expect(within(nav).getByRole('link', { name: 'budget.tab.transactions' })).toHaveAttribute('aria-current', 'true')
     expect(within(nav).getByRole('link', { name: 'budget.tab.thisMonth' })).not.toHaveAttribute('aria-current')

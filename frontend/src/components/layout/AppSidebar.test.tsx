@@ -123,7 +123,7 @@ describe('AppSidebar destinations', () => {
     renderSidebar()
     const [main, household] = screen.getAllByRole('group')
     const rows = (group: HTMLElement) => within(group).getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(rows(main)).toEqual(['/', '/accounts', '/budget', '/goals', '/analysis'])
+    expect(rows(main)).toEqual(['/', '/accounts', '/budget', '/goals', '/analysis', '/health', '/assistant'])
     expect(rows(household)).toEqual(['/family', '/settings'])
     expect(within(household).getByText('nav.household')).toBeInTheDocument()
   })

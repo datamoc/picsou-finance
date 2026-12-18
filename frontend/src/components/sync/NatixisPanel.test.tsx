@@ -132,7 +132,7 @@ describe('NatixisPanel', () => {
     renderPanel()
 
     const button = await screen.findByRole('button', { name: 'sync.natixis.passkey.connect' })
-    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
     fireEvent.change(screen.getByLabelText('sync.natixis.login'), { target: { value: ' saver@example.org ' } })
     fireEvent.click(button)
 

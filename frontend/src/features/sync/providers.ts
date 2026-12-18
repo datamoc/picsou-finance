@@ -337,6 +337,7 @@ export type PanelProviderId = Exclude<
 export const panelFields = {
   amundi: { otp: [6, 6] },
   bourseDirect: { otp: [6, 6] },
+  linxea: { otp: [6, 6] },
   cic: { otp: [4, 8] },
   cmes: { otp: [4, 8] },
   fortuneo: { otp: [6, 6] },

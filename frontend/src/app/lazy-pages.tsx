@@ -47,9 +47,6 @@ export const AssistantPage = lazy(() =>
 export const EventsPage = lazy(() =>
   import('@/pages/budget/EventsPage').then((m) => ({ default: m.EventsPage }))
 )
-export const GoalCalendarPage = lazy(() =>
-  import('@/pages/goals/GoalCalendarPage').then((m) => ({ default: m.GoalCalendarPage }))
-)
 export const GoalDetailPage = lazy(() =>
   import('@/pages/goals/GoalDetailPage').then((m) => ({ default: m.GoalDetailPage }))
 )

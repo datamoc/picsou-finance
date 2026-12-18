@@ -132,11 +132,15 @@ describe('HoldingClassificationModal', () => {
     })
 
     renderModal(vi.fn())
-    await screen.findByText('common.save')
+    await screen.findByRole('button', { name: 'common.save' })
 
-    chooseSelectOption(screen.getByLabelText('analysis.classification.country'), 'XD')
+    await chooseSelectorOption(
+      () => screen.getByRole('button', { name: /analysis\.classification\.country/ }),
+      /XD/,
+    )
+    // No sector override and a region as country: the region average is explained.
     expect(screen.getByText('analysis.classification.regionAverageHint')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('switch', { name: 'analysis.classification.complexProduct' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'analysis.classification.complexProduct' }))
 
     fireEvent.change(screen.getByLabelText('analysis.classification.equityPct'), {
       target: { value: '75' },
@@ -149,13 +153,13 @@ describe('HoldingClassificationModal', () => {
     })
 
     // 75 + 10 + 25 = 110 -> Save button must be disabled
-    expect(screen.getByText('common.save')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'common.save' })).toHaveAttribute('aria-disabled', 'true')
 
     fireEvent.change(screen.getByLabelText('analysis.classification.bondsPct'), {
       target: { value: '0' },
     })
-    expect(screen.getByText('common.save')).toBeEnabled()
-    fireEvent.click(screen.getByText('common.save'))
+    expect(screen.getByRole('button', { name: 'common.save' })).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
 
     await waitFor(() =>
       expect(classifyHolding).toHaveBeenCalledWith(3, 'AAPL', {

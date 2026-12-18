@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { BUDGET_NAV, budgetPath, budgetSectionFor } from './budget-nav'
 
 describe('budget navigation', () => {
-  it('has four tabs: the month, the operations, what recurs and the envelopes', () => {
+  it('has five tabs: the month, the operations, what recurs, the envelopes and the events', () => {
     expect(BUDGET_NAV.map((item) => budgetPath(item.to))).toEqual([
       '/budget',
       '/budget/transactions',
       '/budget/subscriptions',
       '/budget/envelopes',
+      '/budget/events',
     ])
   })
 
