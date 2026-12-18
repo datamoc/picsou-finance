@@ -1,7 +1,7 @@
 # Standalone Roadmap Features
 
 Overview of the pure-Rust standalone wealth, analytics, security, and budgeting features added in
-PostgreSQL `V169__roadmap_features.sql` / SQLite `V16__roadmap_features.sql`.
+PostgreSQL `V175__roadmap_features.sql` / SQLite `V22__roadmap_features.sql`.
 
 ## Security & Standalone Storage
 

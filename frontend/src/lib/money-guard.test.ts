@@ -73,12 +73,8 @@ describe('nothing bypasses the masked formatter', () => {
 
   it('lets nobody spell out a currency symbol in JSX', () => {
     const allowed = [
-      // Two static input adornments, not amounts: the € sits beside the field, never in it.
-      'src/pages/goals/GoalCalendarPage.tsx',
       // Asserts the formatter put the symbol there; renders nothing.
       'src/lib/money-axis.test.tsx',
-      // Same: asserts the donut total carries the formatter's symbol; renders nothing.
-      'src/pages/budget/AllocationTab.test.tsx',
     ]
     const offenders = files((s, path) => path.endsWith('.tsx') && s.includes('€'))
       .filter((f) => !allowed.includes(f))
@@ -114,8 +110,11 @@ describe('nothing bypasses the masked formatter', () => {
     if (axis.includes('tickFormatter={money.tick}')) return true
     const name = /\btickFormatter=\{([A-Za-z_$][\w$]*)\}/.exec(axis)?.[1]
     if (!name) return false
+    // The first argument stops at the call's own comma (one level of nested parens allowed) and
+    // the call must close right after `money`: a later statement cannot lend its `, money)`.
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const binding = new RegExp(
-      `\\bconst\\s+${name.replace(/\$/g, '\\$')}\\s*=\\s*(?:useMemo\\(\\s*\\(\\)\\s*=>\\s*)?fittedTickFormatter\\([^;]*,\\s*money\\s*\\)`,
+      `\\bconst\\s+${escaped}\\s*=\\s*(?:useMemo\\(\\s*\\(\\)\\s*=>\\s*)?fittedTickFormatter\\(\\s*(?:[^(),;]|\\([^()]*\\))+,\\s*money\\s*,?\\s*\\)`,
     )
     return binding.test(source)
   }
@@ -130,6 +129,15 @@ describe('nothing bypasses the masked formatter', () => {
     expect(hasMaskedTickFormatter(axis, '')).toBe(false)
     expect(hasMaskedTickFormatter(axis, 'const yFormat = (v: number) => String(v)\n')).toBe(false)
     expect(hasMaskedTickFormatter(axis, 'const yFormat = fittedTickFormatter(yTicks, rawMoney)\n')).toBe(false)
+    // A later statement's `, money)` must not vouch for the bound one, with or without semicolons.
+    expect(hasMaskedTickFormatter(axis, 'const yFormat = fittedTickFormatter(yTicks, rawMoney)\nconst other = fittedTickFormatter(yTicks, money)\n')).toBe(false)
+    expect(hasMaskedTickFormatter(axis, 'const yFormat = fittedTickFormatter(yTicks, rawMoney); const other = fittedTickFormatter(yTicks, money)\n')).toBe(false)
+    expect(hasMaskedTickFormatter(axis, 'const yFormat = useMemo(() => fittedTickFormatter(yTicks, rawMoney), [yTicks, money])\n')).toBe(false)
+    // A nested call as the ticks, a multi-line call and a `$` in the name are still the bound formatter.
+    expect(hasMaskedTickFormatter(axis, 'const yFormat = fittedTickFormatter(fittedYTicks(values), money)\n')).toBe(true)
+    expect(hasMaskedTickFormatter(axis, 'const yFormat = fittedTickFormatter(\n  yTicks,\n  money,\n)\n')).toBe(true)
+    expect(hasMaskedTickFormatter('<YAxis tickFormatter={y$Format} />', 'const y$Format = fittedTickFormatter(yTicks, money)\n')).toBe(true)
+    expect(hasMaskedTickFormatter('<YAxis tickFormatter={y$Format} />', 'const yxFormat = fittedTickFormatter(yTicks, money)\n')).toBe(false)
     expect(hasMaskedTickFormatter('<YAxis tickFormatter={(v) => String(v)} />', bound)).toBe(false)
     expect(hasMaskedTickFormatter('<YAxis />', bound)).toBe(false)
   })

@@ -6,6 +6,8 @@
 //! When `<BANK>_AUTH_URL` is configured as `"native"` or `"native://<service>"`,
 //! [`crate::connectors::sidecar::SidecarHttp`] dispatches directly in-process with zero
 //! network hop.
+//!
+//! Linxea (`linxea-auth`) is native only: it has no Python counterpart and is always registered.
 
 pub mod bourso;
 pub mod cic;
@@ -13,6 +15,7 @@ pub mod cmes;
 pub mod common;
 pub mod degiro;
 pub mod euro_info;
+pub mod linxea;
 pub mod lucya;
 pub mod natixis;
 pub mod sofidy;
@@ -54,16 +57,40 @@ impl NativeResponse {
 pub struct NativeSidecarError {
     pub status: StatusCode,
     pub detail: String,
+    /// Kept separate from the public detail. A bank's 429 and 503 can both
+    /// become the same 502 when converted to the sidecar contract.
+    pub(crate) transient: bool,
 }
 
 pub type NativeError = NativeSidecarError;
+
+/// Apply the same exclusions at the bank and the sidecar HTTP boundaries.
+pub(crate) fn transient_gateway(status: StatusCode, headers: &http::HeaderMap) -> bool {
+    matches!(
+        status,
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT
+    ) && !headers.contains_key(http::header::RETRY_AFTER)
+}
 
 impl NativeSidecarError {
     pub fn new(status: StatusCode, detail: impl Into<String>) -> Self {
         Self {
             status,
             detail: detail.into(),
+            transient: false,
         }
+    }
+
+    fn request_failed(error: &reqwest::Error) -> Self {
+        let mut failure = Self::new(StatusCode::BAD_GATEWAY, "UPSTREAM_UNAVAILABLE");
+        failure.transient = error.is_connect() && !error.is_timeout();
+        failure
+    }
+
+    fn unavailable(status: StatusCode, headers: &http::HeaderMap) -> Self {
+        let mut failure = Self::new(StatusCode::BAD_GATEWAY, "UPSTREAM_UNAVAILABLE");
+        failure.transient = transient_gateway(status, headers);
+        failure
     }
 
     pub fn into_tuple(self) -> (StatusCode, String) {
@@ -114,6 +141,19 @@ pub trait NativeSidecar: Send + Sync {
 
 #[async_trait]
 impl NativeSidecar for natixis::NativeNatixis {
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> Result<Value, NativeSidecarError> {
+        let opt = if body.is_null() { None } else { Some(body) };
+        self.call_raw(method, path, opt).await.map(|r| r.body)
+    }
+}
+
+#[async_trait]
+impl NativeSidecar for linxea::NativeLinxea {
     async fn call(
         &self,
         method: Method,
@@ -180,6 +220,8 @@ impl NativeSidecars {
             "natixis-auth",
             Arc::new(natixis::NativeNatixis::with_config(natixis)),
         );
+        // Linxea has no Python sidecar: it is always served in-process.
+        registry.register("linxea-auth", Arc::new(linxea::NativeLinxea::default()));
         let bourso = bourso::BoursoConfig {
             zone: config.timezone,
             passkey_bridge: natixis::PasskeyBridge::from_config(config),
@@ -239,6 +281,7 @@ fn canonical_service_name(name: &str) -> &str {
         "cic" | "cic-auth" => "cic-auth",
         "natixis" | "natixis-auth" => "natixis-auth",
         "bourso" | "bourso-auth" => "bourso-auth",
+        "linxea" | "linxea-auth" => "linxea-auth",
         other => other,
     }
 }

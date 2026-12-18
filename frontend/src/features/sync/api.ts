@@ -59,6 +59,7 @@ import type {
   CmesSessionStatus,
   CmesAuthInitResponse,
   NatixisSessionStatus,
+  PremiereBriqueSessionStatus,
   NatixisAuthInitResponse,
   CicSessionStatus,
   CicAuthInitResponse,
@@ -581,6 +582,22 @@ export const lucyaApi = {
         { skipGlobalErrorRedirect: true },
       )
       .then(r => r.data),
+}
+
+// --- La Première Brique (one call with the e-mail and password; no second factor) ---
+
+export const premiereBriqueApi = {
+  authenticate: (email: string, password: string) =>
+    api.post<PremiereBriqueSessionStatus>('/premiere-brique/auth', { email, password }).then(r => r.data),
+
+  sync: () => api.post<PremiereBriqueSessionStatus>('/premiere-brique/sync').then(r => r.data),
+
+  getStatus: () =>
+    api
+      .get<PremiereBriqueSessionStatus>('/premiere-brique/status', { skipGlobalErrorRedirect: true })
+      .then(r => r.data),
+
+  clearSession: () => api.delete('/premiere-brique/session'),
 }
 
 // --- CIC and Crédit Mutuel online banking (livrets the PSD2 connection does not expose) ---

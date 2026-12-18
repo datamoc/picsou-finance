@@ -14,6 +14,7 @@ pub mod jdecimal;
 pub mod meta;
 pub mod ownership;
 pub mod positions;
+pub mod price_alias;
 pub mod query;
 pub mod realized_pnl;
 pub mod scale;
@@ -30,6 +31,7 @@ use crate::routes::Routes;
 pub fn register(routes: &mut Routes) {
     holdings::register(routes);
     classification::register(routes);
+    price_alias::register(routes);
     analysis::register(routes);
     security::register(routes);
     instrument_logo::register(routes);

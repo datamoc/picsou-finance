@@ -129,6 +129,12 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/bourso/auth/passkey"),
     // Lucya refresh by signing in (nothing stored).
     ("POST", "/api/lucya/refresh"),
+    // The Bricks.co connector (#902), written after the Java backend.
+    ("POST", "/api/bricks/auth/initiate"),
+    ("POST", "/api/bricks/auth/complete"),
+    ("POST", "/api/bricks/sync"),
+    ("GET", "/api/bricks/status"),
+    ("DELETE", "/api/bricks/session"),
 ];
 
 /// Spring and axum share the {name} syntax; a regex constraint ({id:\d+}) and the variable name
