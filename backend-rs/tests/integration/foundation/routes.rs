@@ -44,6 +44,13 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/revolut/webview/start"),
     ("GET", "/api/revolut/webview/status/{}"),
     ("POST", "/api/revolut/webview/cancel/{}"),
+    // Crédit Agricole exists only in Picsou Desktop (docs/decisions/2026-12-18-desktop-only-connectors.md).
+    ("POST", "/api/credit-agricole/webview/start"),
+    ("GET", "/api/credit-agricole/webview/status/{}"),
+    ("POST", "/api/credit-agricole/webview/cancel/{}"),
+    ("POST", "/api/credit-agricole/sync"),
+    ("GET", "/api/credit-agricole/status"),
+    ("DELETE", "/api/credit-agricole/session"),
     // Additive Rust endpoints (not in Java).
     ("POST", "/api/admin/settings/ai/models"),
     ("GET", "/api/accounts/deleted"),

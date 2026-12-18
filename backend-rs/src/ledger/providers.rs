@@ -10,6 +10,8 @@ pub const NATIXIS: &str = "Natixis Interépargne";
 pub const BOURSO: &str = "BoursoBank";
 pub const FORTUNEO: &str = "Fortuneo";
 pub const BNP: &str = "BNP Paribas";
+/// The regional Crédit Agricole banks, one connector (Picsou Desktop only).
+pub const CREDIT_AGRICOLE: &str = "Crédit Agricole";
 pub const BRICKS: &str = "Bricks";
 pub const HELLO_BANK: &str = "Hello bank!";
 pub const CIC: &str = "CIC";

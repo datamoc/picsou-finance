@@ -339,6 +339,7 @@ pub fn run_60s_cleanups(state: &AppState) {
     crate::connectors::cic::evict_expired_pending_credentials(state);
     crate::connectors::lbp::evict_expired_pending_logins(state);
     crate::connectors::bnp::evict_expired_pending_logins(state);
+    crate::connectors::credit_agricole::evict_expired_pending_logins(state);
     crate::connectors::revolut::evict_expired_pending_logins(state);
     state.connectors.cmes_logins.evict_expired(now);
     state.connectors.natixis_logins.evict_expired(now);

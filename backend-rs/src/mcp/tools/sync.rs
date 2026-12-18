@@ -35,6 +35,7 @@ const BROKER_SOURCES: &[&str] = &[
     SidecarBank::Natixis.source(),
     SidecarBank::Lbp.source(),
     SidecarBank::Bnp.source(),
+    SidecarBank::CreditAgricole.source(),
     SidecarBank::Bricks.source(),
     SidecarBank::Fortuneo.source(),
     SidecarBank::Amex.source(),

@@ -55,4 +55,4 @@ without touching the inventory that Docker and Helm rely on.
 
 - `backend-rs/src/config.rs`: `DESKTOP_ONLY_SIDECARS`, merged into `Config::sidecars` when its variable is
   set; a unit test pins the behaviour.
-- Details for the first such connector: `docs/features/credit-agricole.md` (to come).
+- Details for the first such connector: [credit-agricole.md](../features/credit-agricole.md).

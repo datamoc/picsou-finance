@@ -159,6 +159,7 @@ pub enum ConnectionKind {
     Natixis,
     Lbp,
     Bnp,
+    CreditAgricole,
     Bricks,
     PremiereBrique,
     EnableBanking,
