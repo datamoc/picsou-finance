@@ -46,7 +46,7 @@ pub fn register(routes: &mut Routes) {
 /// A sign-in parked on the second-factor page, held in memory only: the session cookies live in
 /// the client, and the attempt belongs to one member until it expires.
 #[derive(Clone)]
-struct PendingMfa {
+pub struct PendingMfa {
     session: MfaSession,
     member_id: i64,
     expires_at: DateTime<Utc>,

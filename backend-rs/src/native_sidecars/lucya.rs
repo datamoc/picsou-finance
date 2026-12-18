@@ -83,7 +83,7 @@ regex!(
     r#"(?is)<body\b[^>]*\bclass\s*=\s*"[^"]*\blayout-synthesis\b"#
 );
 regex!(CAPTCHA, r"(?i)g-recaptcha|grecaptcha|recaptcha/api");
-/// The second-factor page's verification form, named `mfa_verification_code` (Symfony).
+// The second-factor page's verification form, named `mfa_verification_code` (Symfony).
 regex!(
     MFA_FORM,
     r#"(?is)<form\b[^>]*\bname\s*=\s*"mfa_verification_code""#
