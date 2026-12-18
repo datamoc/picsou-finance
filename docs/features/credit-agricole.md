@@ -27,10 +27,12 @@ First version, balance only:
 - the current account (product code `00001`, "Compte de Dépôt") as a current account, which may be overdrawn;
 - the PER (`03037`, "PERI CTO Gestion Libre") as a PER, never negative.
 
-Everything else the bank lists is returned as "not imported", by id and family code, and never guessed: the PER's
-cash account (`03039`, "DAV dédié PER"; its balance and the PER's total are not known to be disjoint, so counting
-both could double-count), savings, life insurance, loans and cards. An unknown product kind fails the sync
-(`UPSTREAM_FORMAT_CHANGED`) and keeps what was imported. Operations and the PER's positions are not read yet.
+- the PER's cash account (`03039`, "DAV dédié PER") as a current account. Whether its balance is already inside
+  the PER's total is not known yet: compare the two on the real account before trusting the total.
+
+Everything else the bank lists is returned as "not imported", by id and family code, and never guessed: savings,
+life insurance, loans and cards. An unknown product kind fails the sync (`UPSTREAM_FORMAT_CHANGED`) and keeps
+what was imported. Operations and the PER's positions are not read yet.
 
 ### Import rules
 

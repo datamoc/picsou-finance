@@ -14,6 +14,8 @@ use serde_json::Value;
 const CODE_CURRENT_ACCOUNT: &str = "00001";
 /// Product code of the PER ("PERI CTO Gestion Libre").
 const CODE_PER: &str = "03037";
+/// The cash account (DAV) attached to a PER: money, so a current account in Picsou.
+const CODE_PER_CASH: &str = "03039";
 
 const MAX_NAME_CHARS: usize = 100;
 const MAX_ITEMS: usize = 100;
@@ -131,7 +133,7 @@ pub fn parse_family(root: &Value, family: &str) -> Result<Parsed, ParseError> {
         }
         let external_id = format!("{code}-{number}");
         let kind = match code {
-            CODE_CURRENT_ACCOUNT => "CURRENT_ACCOUNT",
+            CODE_CURRENT_ACCOUNT | CODE_PER_CASH => "CURRENT_ACCOUNT",
             CODE_PER => "PER",
             _ => {
                 tracing::info!(
@@ -223,12 +225,14 @@ mod tests {
             ],
         });
         let parsed = parse_family(&root, "COMPTES").unwrap();
-        assert_eq!(parsed.accounts.len(), 1);
+        assert_eq!(parsed.accounts.len(), 2);
         assert_eq!(parsed.accounts[0].external_id, "00001-11111111111");
         assert_eq!(parsed.accounts[0].kind, "CURRENT_ACCOUNT");
         assert_eq!(parsed.accounts[0].balance, dec("-12.50"));
         let listed: Vec<_> = parsed.unsupported.iter().map(|u| &*u.external_id).collect();
-        assert_eq!(listed, ["03039-22222222222", "00001-33333333333"]);
+        assert_eq!(parsed.accounts[1].external_id, "03039-22222222222");
+        assert_eq!(parsed.accounts[1].kind, "CURRENT_ACCOUNT");
+        assert_eq!(listed, ["00001-33333333333"]);
     }
 
     #[test]
