@@ -1,6 +1,6 @@
 # Crédit Agricole (Picsou Desktop)
 
-> Status: **backend written, Desktop shell and screen not written yet**; nothing here has run against the real bank.
+> Status: **backend and Desktop shell written, screen not written yet**; nothing here has run against the real bank.
 > Last updated: 2026-12-18. Design record: [ADR](../decisions/2026-12-18-desktop-only-connectors.md).
 
 ## Context
@@ -42,6 +42,22 @@ both could double-count), savings, life insurance, loans and cards. An unknown p
   soft-deleted; a manual account, an account already at zero and a product listed as unsupported are left alone,
   and so is everything when the unsupported list hit its 100-entry cap.
 
+### The Desktop shell
+
+`desktop/src-tauri/src/webview_bank/ca.rs` (window, probe, cookies, replay) and `ca_parsers.rs` (reading the
+bank's answers) serve `/credit-agricole/*` on the loopback bridge and give the backend `CREDIT_AGRICOLE_AUTH_URL`.
+
+- The window opens `espace-client.credit-agricole.fr/ca-paris/particulier`. Its main frame may only be on
+  `credit-agricole.fr`; the fraud-profiling CloudFront frame of the login page is a sub-frame, allowed by the scheme
+  check and never as the main document.
+- Signed in = the space's own pages (not the sign-in service, not an OAuth return) and `bff/api/security/user`
+  answers. The shell then reads `synthesis/contract/data?code_grande_famille=COMPTES|PLACEMENTS` with same-origin
+  `fetch`, keeps the bank's cookies (the bank's domain only) and closes the window.
+- Later syncs replay the stored cookies from Rust. A refusal (401, 403, redirect) is `SESSION_EXPIRED`.
+- An amount is read only when its writing is unambiguous (`1234.56`, `1 234,56`, `-12,5`); `1.234` or
+  `1,234.56` fail the read (`UPSTREAM_FORMAT_CHANGED`). The recon kept no values, so the real writing of `solde`
+  is not known: the first real sync will show it.
+
 ### Key files
 
 - `backend-rs/src/connectors/credit_agricole/` — routes `/api/credit-agricole/{webview/start,webview/status/{id},webview/cancel/{id},sync,status,session}` and the sync.
@@ -59,7 +75,9 @@ What the owner-assisted recon of 2026-12-18 saw on one real account (structure o
   Balances come from `espace-client…/bff/api/synthesis/contract/data?code_grande_famille=COMPTES|PLACEMENTS`, which
   answers with `solde` and a valuation date. The current account's operations and the PER's positions come from
   other origins (`detail-dav`, `titr`, `api.ca-titres.fr`) in iframes of the page.
-- **Not verified**: the Desktop shell side (nothing written), a session's lifetime (tested for four minutes only),
+- **Not verified**: that the shell works on the real site at all (unit-tested on synthetic data only), the
+  `security/user` probe's answer when signed in, the number format of `solde`, whether the bank accepts the
+  stored cookies outside the window, a session's lifetime (tested for four minutes only),
   whether a remembered device skips Sécuripass, amounts' and dates' formats of operations, savings, life insurance
   and loans (the account holds none), and any regional bank other than Paris Île-de-France.
 

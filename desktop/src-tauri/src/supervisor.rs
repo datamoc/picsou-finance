@@ -327,6 +327,7 @@ pub fn start(
         let bridge_url = bridge.url().to_owned();
         let amex_url = bridge.amex_url();
         let revolut_url = bridge.revolut_url();
+        let credit_agricole_url = bridge.credit_agricole_url();
         {
             let mut s = stack.lock().unwrap_or_else(|e| e.into_inner());
             if s.stopping {
@@ -339,6 +340,7 @@ pub fn start(
         env.push(("BNP_AUTH_URL".to_owned(), bridge_url));
         env.push(("AMEX_AUTH_URL".to_owned(), amex_url));
         env.push(("REVOLUT_AUTH_URL".to_owned(), revolut_url));
+        env.push(("CREDIT_AGRICOLE_AUTH_URL".to_owned(), credit_agricole_url));
         env.push(("APP_SIDECAR_API_KEY".to_owned(), sidecar_key.clone()));
     }
     let config = Config::load(&Env::from_map(env))
