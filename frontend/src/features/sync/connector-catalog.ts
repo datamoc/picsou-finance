@@ -22,6 +22,7 @@ import {
   IbkrLogo,
   LaBanquePostaleLogo,
   LinxeaLogo,
+  CreditAgricoleLogo,
   NatixisLogo,
   PremiereBriqueLogo,
   RevolutLogo,
@@ -51,13 +52,13 @@ export const ADD_ACCOUNT_GROUPS: AddAccountGroup[] = ['banks', 'investing', 'cry
 
 export type SyncConnectorId =
   | 'banks' | 'bnp' | 'bourso' | 'fortuneo' | 'lbp' | 'caisse-epargne' | 'banque-populaire' | 'cic'
-  | 'revolut' | 'amex' | 'wise' | 'simplefin' | 'tr' | 'bourse-direct' | 'linxea' | 'degiro' | 'ibkr' | 'amundi'
+  | 'revolut' | 'amex' | 'wise' | 'simplefin' | 'tr' | 'bourse-direct' | 'linxea' | 'credit-agricole' | 'degiro' | 'ibkr' | 'amundi'
   | 'cmes' | 'natixis' | 'exchanges' | 'wallets' | 'corum' | 'sofidy' | 'premiere-brique' | 'louve' | 'lucya' | 'finary' | 'actual'
   | 'homebank' | 'visibility' | 'yomoni'
 
 export type AddAccountSourceKey =
   | 'banks' | 'bnp' | 'bourso' | 'fortuneo' | 'lbp' | 'caisseEpargne' | 'banquePopulaire' | 'revolut'
-  | 'amex' | 'wise' | 'simplefin' | 'yomoni' | 'tr' | 'bourseDirect' | 'linxea' | 'degiro' | 'ibkr' | 'amundi' | 'natixis'
+  | 'amex' | 'wise' | 'simplefin' | 'yomoni' | 'tr' | 'bourseDirect' | 'linxea' | 'creditAgricole' | 'degiro' | 'ibkr' | 'amundi' | 'natixis'
   | 'corum' | 'sofidy' | 'premiereBrique' | 'louve' | 'lucya' | 'exchanges' | 'wallets' | 'finary' | 'property' | 'manual'
 
 /** A connector's own page on the Connections page; the sync-all dialog's reconnect links open it too. */
@@ -112,6 +113,7 @@ export const CONNECTOR_CATALOG: SyncConnectorEntry[] = [
   { id: 'caisse-epargne', syncCategory: 'banks', labelKey: 'sync.caisseEpargne.title', descKey: 'addAccount.desc.caisseEpargne', icon: CaisseEpargneLogo, keywords: 'caisse epargne', addAccount: { key: 'caisseEpargne' } },
   { id: 'banque-populaire', syncCategory: 'banks', labelKey: 'sync.banquePopulaire.title', descKey: 'addAccount.desc.banquePopulaire', icon: BanquePopulaireLogo, keywords: 'banque populaire', addAccount: { key: 'banquePopulaire' } },
   { id: 'cic', syncCategory: 'banks', labelKey: 'sync.cic.title', icon: CicLogo, keywords: 'cic credit mutuel' },
+  { id: 'credit-agricole', syncCategory: 'banks', labelKey: 'sync.creditAgricole.title', descKey: 'addAccount.desc.creditAgricole', icon: CreditAgricoleLogo, keywords: 'credit agricole ca paris ile de france', addAccount: { key: 'creditAgricole' } },
   { id: 'revolut', syncCategory: 'banks', labelKey: 'sync.revolut.title', descKey: 'addAccount.desc.revolut', icon: RevolutLogo, keywords: 'revolut neobanque', addAccount: { key: 'revolut' } },
   { id: 'amex', syncCategory: 'banks', labelKey: 'sync.amex.title', descKey: 'addAccount.desc.amex', icon: AmexLogo, keywords: 'amex american express carte', addAccount: { key: 'amex' } },
   { id: 'wise', syncCategory: 'banks', labelKey: 'sync.wise.title', descKey: 'addAccount.desc.wise', icon: WiseLogo, keywords: 'wise jars transferwise', addAccount: { key: 'wise' } },

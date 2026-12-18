@@ -144,6 +144,7 @@ const ProviderIcon: Record<SyncConnection['providerType'], React.ComponentType<{
   fortuneo: PiggyBank,
   'bourse-direct': ChartLineUp,
   linxea: PiggyBank,
+  'credit-agricole': Bank,
   degiro: ChartLineUp,
   ibkr: ChartLineUp,
   simplefin: Bank,
@@ -335,6 +336,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
     useSidecarRow('bnp', 'BNP Paribas / Hello bank!', 'BNP Paribas'),
     useSidecarRow('bourseDirect', 'Bourse Direct'),
     useSidecarRow('linxea', 'Linxea'),
+    useSidecarRow('creditAgricole', 'Crédit Agricole'),
     {
       type: 'degiro' as const, name: 'DEGIRO', provider: 'DEGIRO',
       active: degiroStatus?.isActive ?? false, lastSyncedAt: degiroStatus?.lastSyncedAt ?? null,

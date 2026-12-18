@@ -247,6 +247,15 @@ export function LinxeaLogo({ className }: LogoProps) {
   )
 }
 
+/** Crédit Agricole — monochrome emblem: a rounded square with an upward chevron. */
+export function CreditAgricoleLogo({ className }: LogoProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 3.6-5.6 9.8h2.7l2.9-5.2 2.9 5.2h2.7L12 6.6Z" />
+    </svg>
+  )
+}
+
 /** Sofidy — geometric monochrome S emblem. */
 export function SofidyLogo({ className }: LogoProps) {
   return (

@@ -2065,6 +2065,7 @@
       "revolut": "Phone + passcode, on-demand sync",
       "bourso": "Current accounts, savings, PEA and securities accounts held at BoursoBank",
       "bourseDirect": "Sync your PEA and securities accounts",
+      "creditAgricole": "Sync the balances of your Crédit Agricole current account and PER",
       "linxea": "Sync your Linxea PER, life-insurance and PEA contracts",
       "degiro": "Sync your DEGIRO securities account",
       "ibkr": "Sync your Interactive Brokers account via Flex Query",
@@ -2920,6 +2921,46 @@
         "formatChanged": "Bourse Direct changed its portfolio format. Your existing data was kept unchanged.",
         "invalidData": "Bourse Direct returned inconsistent portfolio data. Your existing data was kept unchanged.",
         "serverError": "Could not reach Bourse Direct. Please try again."
+      }
+    },
+    "creditAgricole": {
+      "title": "Crédit Agricole",
+      "login": "Identifier",
+      "password": "Code",
+      "otpCode": "6-digit code sent by e-mail",
+      "otpPrompt": "Enter the 6-digit code Linxea just sent to your e-mail address.",
+      "connect": "Sign in",
+      "connecting": "Signing in…",
+      "validate": "Validate the code",
+      "validating": "Validating…",
+      "sync": "Sync",
+      "queued": "Sync queued…",
+      "syncing": "Syncing…",
+      "syncSuccess": "Balances synced.",
+      "clearSession": "Disconnect",
+      "noSession": "No active session",
+      "sessionActive": "Session active",
+      "scope": "Syncs the balances of your current account and PER. Other products are listed as not imported.",
+      "errors": {
+        "tooManyAttempts": "Too many attempts. Please wait.",
+        "invalidCredentials": "Invalid Crédit Agricole identifier or code.",
+        "invalidCode": "Invalid or expired code. Start again.",
+        "authAttemptExpired": "The sign-in window expired. Start again.",
+        "sessionExpired": "The Crédit Agricole session expired. Please reconnect.",
+        "portfolioIncomplete": "Crédit Agricole returned an incomplete list of accounts. Your existing data was kept unchanged.",
+        "formatChanged": "Crédit Agricole changed its format. Your existing data was kept unchanged.",
+        "invalidData": "Crédit Agricole returned inconsistent data. Your existing data was kept unchanged.",
+        "serverError": "Could not reach Crédit Agricole. Please try again.",
+        "invalidSessionState": "The stored Crédit Agricole session is unusable. Please reconnect.",
+        "actionRequired": "Crédit Agricole asks for an action on its own site. Complete it there, then reconnect."
+      },
+      "webview": {
+        "hint": "Sign in directly on the official Crédit Agricole site in a dedicated window, then approve in the Sécuripass app. Picsou never sees your credentials. Available in Picsou Desktop only.",
+        "connect": "Sign in to Crédit Agricole",
+        "reconnect": "Reconnect Crédit Agricole",
+        "waiting": "Sign in using the Crédit Agricole window that just opened…",
+        "waitingHint": "Enter your identifier, click your code on the keypad and approve in the Sécuripass app. The window closes automatically once signed in.",
+        "fetching": "Signed in — reading your Crédit Agricole balances…"
       }
     },
     "linxea": {

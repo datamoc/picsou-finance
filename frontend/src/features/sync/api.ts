@@ -52,6 +52,8 @@ import type {
   BourseDirectAuthInitResponse,
   LinxeaSessionStatus,
   LinxeaAuthInitResponse,
+  CreditAgricoleSessionStatus,
+  CreditAgricoleAuthInitResponse,
   DegiroSessionStatus,
   DegiroAuthInitResponse,
   AmundiSessionStatus,
@@ -543,6 +545,30 @@ export const linxeaApi = {
   cancelWebview: (processId: string) =>
     api
       .post<{ cancelled: boolean }>(`/linxea/webview/cancel/${encodeURIComponent(processId)}`)
+      .then(r => r.data),
+}
+
+// --- Crédit Agricole (Picsou Desktop only: the member signs in in a window on the bank's own page) ---
+
+export const creditAgricoleApi = {
+  ...sidecarApi<CreditAgricoleSessionStatus, CreditAgricoleAuthInitResponse>('/credit-agricole'),
+
+  startWebview: () =>
+    api
+      .post<{ processId: string; status: string }>('/credit-agricole/webview/start')
+      .then(r => r.data),
+
+  getWebviewStatus: (processId: string) =>
+    api
+      .get<{ status: string; errorCode?: string; session?: CreditAgricoleSessionStatus }>(
+        `/credit-agricole/webview/status/${encodeURIComponent(processId)}`,
+        { skipGlobalErrorRedirect: true },
+      )
+      .then(r => r.data),
+
+  cancelWebview: (processId: string) =>
+    api
+      .post<{ cancelled: boolean }>(`/credit-agricole/webview/cancel/${encodeURIComponent(processId)}`)
       .then(r => r.data),
 }
 

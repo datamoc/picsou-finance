@@ -6,6 +6,7 @@ import {
   boursoApi,
   bourseDirectApi,
   linxeaApi,
+  creditAgricoleApi,
   caisseEpargneApi,
   cicApi,
   cmesApi,
@@ -25,6 +26,7 @@ import type {
   CorumSessionStatus,
   PremiereBriqueSessionStatus,
   AmexSessionStatus,
+  CreditAgricoleSessionStatus,
   SidecarAuthInitResponse,
   SidecarSessionStatus,
 } from '@/types/api'
@@ -102,6 +104,12 @@ const neverInitiated: (vars: Credentials) => Promise<SidecarAuthInitResponse> = 
 
 const neverCompletedAmex: (vars: SecondFactor) => Promise<AmexSessionStatus> = () =>
   Promise.reject(new Error('American Express logs in through the remote browser only'))
+
+const neverInitiatedCreditAgricole: (vars: Credentials) => Promise<SidecarAuthInitResponse> = () =>
+  Promise.reject(new Error('Crédit Agricole signs in through the Picsou Desktop window only'))
+
+const neverCompletedCreditAgricole: (vars: SecondFactor) => Promise<CreditAgricoleSessionStatus> = () =>
+  Promise.reject(new Error('Crédit Agricole requires no code in Picsou'))
 
 const neverCompleted: (vars: SecondFactor) => Promise<CorumSessionStatus> = () =>
   Promise.reject(new Error('CORUM requires no second factor'))
@@ -191,6 +199,17 @@ export const sidecarProviders = {
     queryKey: syncKeys.linxea(),
     refreshOnSuccess: PORTFOLIO_VIEWS,
     ...loginFlow(linxeaApi),
+  },
+
+  creditAgricole: {
+    queryKey: syncKeys.creditAgricole(),
+    refreshOnSuccess: ACCOUNT_VIEWS,
+    getStatus: () => creditAgricoleApi.getStatus(),
+    // The login only runs in the Picsou Desktop window: the panel requires the webview actions.
+    initiate: neverInitiatedCreditAgricole,
+    complete: neverCompletedCreditAgricole,
+    sync: () => creditAgricoleApi.sync(),
+    clear: () => creditAgricoleApi.clearSession(),
   },
 
   amundi: {
@@ -338,6 +357,7 @@ export const panelFields = {
   amundi: { otp: [6, 6] },
   bourseDirect: { otp: [6, 6] },
   linxea: { otp: [6, 6] },
+  creditAgricole: {},
   cic: { otp: [4, 8] },
   cmes: { otp: [4, 8] },
   fortuneo: { otp: [6, 6] },

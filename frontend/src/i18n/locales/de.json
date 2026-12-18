@@ -1586,6 +1586,7 @@
       "tr": "Trade Republic",
       "bourso": "Girokonten, Sparkonten, PEA und Wertpapierdepots bei BoursoBank",
       "bourseDirect": "PEA- und Wertpapierkonten synchronisieren",
+      "creditAgricole": "Synchronisieren Sie die Salden Ihres Crédit-Agricole-Girokontos und PER",
       "linxea": "Linxea-Verträge (PER, Lebensversicherung, PEA) synchronisieren",
       "degiro": "DEGIRO-Wertpapierkonto synchronisieren",
       "ibkr": "Synchronisieren Sie Ihr Interactive-Brokers-Konto per Flex Query",
@@ -2397,6 +2398,46 @@
         "formatChanged": "Bourse Direct hat sein Portfolioformat geändert. Deine vorhandenen Daten wurden nicht verändert.",
         "invalidData": "Bourse Direct hat widersprüchliche Portfoliodaten geliefert. Deine vorhandenen Daten wurden nicht verändert.",
         "serverError": "Bourse Direct konnte nicht erreicht werden. Bitte erneut versuchen."
+      }
+    },
+    "creditAgricole": {
+      "title": "Crédit Agricole",
+      "login": "Kennung",
+      "password": "Code",
+      "otpCode": "6-stelliger Code per E-Mail",
+      "otpPrompt": "Gib den 6-stelligen Code ein, den Linxea gerade an deine E-Mail-Adresse geschickt hat.",
+      "connect": "Anmelden",
+      "connecting": "Anmeldung läuft…",
+      "validate": "Code bestätigen",
+      "validating": "Wird bestätigt…",
+      "sync": "Synchronisieren",
+      "queued": "Synchronisierung in Warteschlange…",
+      "syncing": "Synchronisierung läuft…",
+      "syncSuccess": "Salden synchronisiert.",
+      "clearSession": "Trennen",
+      "noSession": "Keine aktive Sitzung",
+      "sessionActive": "Sitzung aktiv",
+      "scope": "Synchronisiert die Salden Ihres Girokontos und Ihres PER. Andere Produkte werden als nicht importiert aufgeführt.",
+      "errors": {
+        "tooManyAttempts": "Zu viele Versuche. Bitte warten.",
+        "invalidCredentials": "Ungültige Crédit-Agricole-Kennung oder ungültiger Code.",
+        "invalidCode": "Ungültiger oder abgelaufener Code. Bitte neu starten.",
+        "authAttemptExpired": "Das Anmeldefenster ist abgelaufen. Bitte neu starten.",
+        "sessionExpired": "Die Crédit-Agricole-Sitzung ist abgelaufen. Bitte neu verbinden.",
+        "portfolioIncomplete": "Crédit Agricole hat eine unvollständige Kontenliste geliefert. Ihre vorhandenen Daten blieben unverändert.",
+        "formatChanged": "Crédit Agricole hat sein Format geändert. Ihre vorhandenen Daten blieben unverändert.",
+        "invalidData": "Crédit Agricole hat widersprüchliche Daten geliefert. Ihre vorhandenen Daten blieben unverändert.",
+        "serverError": "Crédit Agricole ist nicht erreichbar. Bitte erneut versuchen.",
+        "invalidSessionState": "Die gespeicherte Crédit-Agricole-Sitzung ist unbrauchbar. Bitte neu verbinden.",
+        "actionRequired": "Crédit Agricole verlangt eine Aktion auf der eigenen Seite. Erledigen Sie sie dort und verbinden Sie dann neu."
+      },
+      "webview": {
+        "hint": "Melden Sie sich in einem eigenen Fenster direkt auf der offiziellen Crédit-Agricole-Seite an und bestätigen Sie in der Sécuripass-App. Picsou sieht Ihre Zugangsdaten nie. Nur in Picsou Desktop verfügbar.",
+        "connect": "Bei Crédit Agricole anmelden",
+        "reconnect": "Crédit Agricole erneut verbinden",
+        "waiting": "Melden Sie sich im soeben geöffneten Crédit-Agricole-Fenster an…",
+        "waitingHint": "Geben Sie Ihre Kennung ein, klicken Sie Ihren Code auf der Tastatur und bestätigen Sie in der Sécuripass-App. Das Fenster schließt sich nach der Anmeldung von selbst.",
+        "fetching": "Angemeldet – Ihre Crédit-Agricole-Salden werden gelesen…"
       }
     },
     "linxea": {

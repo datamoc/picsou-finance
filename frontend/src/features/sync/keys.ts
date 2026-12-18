@@ -15,6 +15,7 @@ export const syncKeys = {
   revolut: () => [...syncKeys.all, 'revolut'] as const,
   bourseDirect: () => [...syncKeys.all, 'bourse-direct'] as const,
   linxea: () => [...syncKeys.all, 'linxea'] as const,
+  creditAgricole: () => [...syncKeys.all, 'credit-agricole'] as const,
   degiro: () => [...syncKeys.all, 'degiro'] as const,
   amundi: () => [...syncKeys.all, 'amundi'] as const,
   cmes: () => [...syncKeys.all, 'cmes'] as const,

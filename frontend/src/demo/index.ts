@@ -1990,6 +1990,11 @@ handlers.set(key('GET', '/amex/webview/status/:processId'), () => ({
 handlers.set(key('POST', '/amex/webview/cancel/:processId'), () => ({
   cancelled: true,
 }))
+handlers.set(key('GET', '/credit-agricole/status'), () => demoIdleSidecar)
+handlers.set(key('GET', '/credit-agricole/webview/status/:processId'), () => ({
+  status: 'SYNCING',
+  session: { ...demoIdleSidecar, isActive: true, syncStatus: 'SUCCESS' },
+}))
 handlers.set(key('GET', '/linxea/webview/status/:processId'), () => ({
   status: 'SYNCING',
   session: { ...demoIdleSidecar, isActive: true, syncStatus: 'SUCCESS' },

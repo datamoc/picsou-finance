@@ -23,6 +23,7 @@ import { AddPropertyModal } from '@/components/property/AddPropertyModal'
 import { ChooseAccounts } from '@/components/sync/ChooseAccounts'
 import { BourseDirectPanel } from '@/components/sync/BourseDirectPanel'
 import { LinxeaPanel } from '@/components/sync/LinxeaPanel'
+import { CreditAgricolePanel } from '@/components/sync/CreditAgricolePanel'
 import { LucyaPanel } from '@/components/sync/LucyaPanel'
 import { BoursoPanel } from '@/components/sync/BoursoPanel'
 import { CaisseEpargnePanel } from '@/components/sync/CaisseEpargnePanel'
@@ -67,6 +68,7 @@ const PANEL_STEPS: Partial<Record<AddAccountSourceKey, ComponentType<{ onConnect
   bnp: BnpPanel,
   bourseDirect: BourseDirectPanel,
   linxea: LinxeaPanel,
+  creditAgricole: CreditAgricolePanel,
   lucya: LucyaPanel,
   degiro: DegiroPanel,
   ibkr: IbkrPanel,

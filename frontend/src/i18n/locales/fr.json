@@ -2065,6 +2065,7 @@
       "revolut": "Synchronisez vos comptes Revolut par téléphone avec validation sur votre mobile.",
       "bourso": "Synchronisez vos comptes courants, livrets, PEA et comptes-titres BoursoBank.",
       "bourseDirect": "Synchronisez vos portefeuilles PEA et compte-titres Bourse Direct.",
+      "creditAgricole": "Synchronisez les soldes de votre compte courant et de votre PER Crédit Agricole",
       "linxea": "Synchronisez vos contrats PER, assurance vie et PEA Linxea.",
       "degiro": "Synchronisez votre compte-titres et vos positions DEGIRO.",
       "ibkr": "Synchronisez votre compte Interactive Brokers via Flex Query.",
@@ -2920,6 +2921,46 @@
         "formatChanged": "Le format du portefeuille Bourse Direct a changé. Vos données existantes ont été conservées.",
         "invalidData": "Bourse Direct a renvoyé des données incohérentes. Vos données existantes ont été conservées.",
         "serverError": "Impossible de joindre Bourse Direct. Veuillez réessayer."
+      }
+    },
+    "creditAgricole": {
+      "title": "Crédit Agricole",
+      "login": "Identifiant",
+      "password": "Code",
+      "otpCode": "Code à 6 chiffres reçu par e-mail",
+      "otpPrompt": "Saisissez le code à 6 chiffres que Linxea vient d’envoyer à votre adresse e-mail.",
+      "connect": "Se connecter",
+      "connecting": "Connexion en cours…",
+      "validate": "Valider le code",
+      "validating": "Validation en cours…",
+      "sync": "Synchroniser",
+      "queued": "Synchronisation en attente…",
+      "syncing": "Synchronisation en cours…",
+      "syncSuccess": "Soldes synchronisés.",
+      "clearSession": "Déconnecter",
+      "noSession": "Aucune session active",
+      "sessionActive": "Session active",
+      "scope": "Synchronise les soldes de votre compte courant et de votre PER. Les autres produits sont listés comme non importés.",
+      "errors": {
+        "tooManyAttempts": "Trop de tentatives. Patientez.",
+        "invalidCredentials": "Identifiant ou code Crédit Agricole invalide.",
+        "invalidCode": "Code invalide ou expiré. Recommencez.",
+        "authAttemptExpired": "La fenêtre de connexion a expiré. Recommencez.",
+        "sessionExpired": "La session Crédit Agricole a expiré. Reconnectez-vous.",
+        "portfolioIncomplete": "Crédit Agricole a renvoyé une liste de comptes incomplète. Vos données existantes sont inchangées.",
+        "formatChanged": "Crédit Agricole a changé son format. Vos données existantes sont inchangées.",
+        "invalidData": "Crédit Agricole a renvoyé des données incohérentes. Vos données existantes sont inchangées.",
+        "serverError": "Impossible de joindre Crédit Agricole. Réessayez.",
+        "invalidSessionState": "La session Crédit Agricole enregistrée est inutilisable. Reconnectez-vous.",
+        "actionRequired": "Crédit Agricole demande une action sur son propre site. Faites-la là-bas, puis reconnectez-vous."
+      },
+      "webview": {
+        "hint": "Connectez-vous directement sur le site officiel du Crédit Agricole dans une fenêtre dédiée, puis validez dans l’application Sécuripass. Picsou ne voit jamais vos identifiants. Disponible uniquement dans Picsou Desktop.",
+        "connect": "Se connecter à Crédit Agricole",
+        "reconnect": "Reconnecter Crédit Agricole",
+        "waiting": "Connectez-vous dans la fenêtre Crédit Agricole qui vient de s’ouvrir…",
+        "waitingHint": "Saisissez votre identifiant, cliquez votre code sur le clavier et validez dans l’application Sécuripass. La fenêtre se ferme toute seule une fois connecté.",
+        "fetching": "Connecté : lecture de vos soldes Crédit Agricole…"
       }
     },
     "linxea": {

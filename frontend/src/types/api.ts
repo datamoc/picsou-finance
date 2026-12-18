@@ -1578,6 +1578,22 @@ export type LinxeaErrorCode =
 
 export type LinxeaAuthInitResponse = SidecarAuthInitResponse
 
+/** Crédit Agricole signs in only in a Picsou Desktop window: no credential or code reaches Picsou. */
+export type CreditAgricoleSessionStatus = SidecarSessionStatusOf<CreditAgricoleErrorCode, SessionExpiry>
+
+export type CreditAgricoleErrorCode =
+  | 'SESSION_EXPIRED'
+  | 'INVALID_SESSION_STATE'
+  | 'AUTH_ATTEMPT_EXPIRED'
+  | 'ACTION_REQUIRED'
+  | 'PORTFOLIO_INCOMPLETE'
+  | 'UPSTREAM_FORMAT_CHANGED'
+  | 'UPSTREAM_UNAVAILABLE'
+  | 'INVALID_DATA'
+  | 'INTERNAL_ERROR'
+
+export type CreditAgricoleAuthInitResponse = SidecarAuthInitResponse
+
 export type FortuneoSessionStatus = SidecarSessionStatusOf<FortuneoErrorCode, SessionExpiry>
 
 export type FortuneoErrorCode =

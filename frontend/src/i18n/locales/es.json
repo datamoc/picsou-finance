@@ -1586,6 +1586,7 @@
       "tr": "Trade Republic",
       "bourso": "Cuentas corrientes, ahorro, PEA y cuentas de valores en BoursoBank",
       "bourseDirect": "Sincronizar tus cuentas PEA y de valores",
+      "creditAgricole": "Sincroniza los saldos de tu cuenta corriente y de tu PER de Crédit Agricole",
       "linxea": "Sincronizar tus contratos PER, seguro de vida y PEA de Linxea",
       "degiro": "Sincronizar tu cuenta de valores DEGIRO",
       "ibkr": "Sincroniza tu cuenta de Interactive Brokers mediante Flex Query",
@@ -2397,6 +2398,46 @@
         "formatChanged": "Bourse Direct cambió el formato de la cartera. Tus datos existentes no se modificaron.",
         "invalidData": "Bourse Direct devolvió datos de cartera incoherentes. Tus datos existentes no se modificaron.",
         "serverError": "No se pudo contactar con Bourse Direct. Inténtalo de nuevo."
+      }
+    },
+    "creditAgricole": {
+      "title": "Crédit Agricole",
+      "login": "Identificador",
+      "password": "Código",
+      "otpCode": "Código de 6 dígitos recibido por correo",
+      "otpPrompt": "Introduce el código de 6 dígitos que Linxea acaba de enviar a tu correo.",
+      "connect": "Conectarse",
+      "connecting": "Conectando…",
+      "validate": "Validar el código",
+      "validating": "Validando…",
+      "sync": "Sincronizar",
+      "queued": "Sincronización en cola…",
+      "syncing": "Sincronizando…",
+      "syncSuccess": "Saldos sincronizados.",
+      "clearSession": "Desconectar",
+      "noSession": "Ninguna sesión activa",
+      "sessionActive": "Sesión activa",
+      "scope": "Sincroniza los saldos de tu cuenta corriente y de tu PER. Los demás productos se listan como no importados.",
+      "errors": {
+        "tooManyAttempts": "Demasiados intentos. Espera.",
+        "invalidCredentials": "Identificador o código de Crédit Agricole no válido.",
+        "invalidCode": "Código no válido o caducado. Empieza de nuevo.",
+        "authAttemptExpired": "La ventana de inicio de sesión caducó. Empieza de nuevo.",
+        "sessionExpired": "La sesión de Crédit Agricole caducó. Vuelve a conectarte.",
+        "portfolioIncomplete": "Crédit Agricole devolvió una lista de cuentas incompleta. Tus datos existentes no han cambiado.",
+        "formatChanged": "Crédit Agricole cambió su formato. Tus datos existentes no han cambiado.",
+        "invalidData": "Crédit Agricole devolvió datos incoherentes. Tus datos existentes no han cambiado.",
+        "serverError": "No se pudo contactar con Crédit Agricole. Inténtalo de nuevo.",
+        "invalidSessionState": "La sesión guardada de Crédit Agricole no se puede usar. Vuelve a conectarte.",
+        "actionRequired": "Crédit Agricole pide una acción en su propio sitio. Hazla allí y vuelve a conectarte."
+      },
+      "webview": {
+        "hint": "Inicia sesión directamente en el sitio oficial de Crédit Agricole en una ventana dedicada y aprueba en la app Sécuripass. Picsou nunca ve tus credenciales. Solo disponible en Picsou Desktop.",
+        "connect": "Iniciar sesión en Crédit Agricole",
+        "reconnect": "Reconectar Crédit Agricole",
+        "waiting": "Inicia sesión en la ventana de Crédit Agricole que se acaba de abrir…",
+        "waitingHint": "Introduce tu identificador, pulsa tu código en el teclado y aprueba en la app Sécuripass. La ventana se cierra sola al conectarte.",
+        "fetching": "Sesión iniciada: leyendo tus saldos de Crédit Agricole…"
       }
     },
     "linxea": {

@@ -41,6 +41,7 @@ const PANELS: Record<Exclude<SyncConnectorId, 'banks'>, LazyExoticComponent<Comp
   homebank: lazyWithRetry(() => import('./HomeBankTab').then((m) => ({ default: m.HomeBankTab }))),
   'bourse-direct': lazyWithRetry(() => import('./BourseDirectTab').then((m) => ({ default: m.BourseDirectTab }))),
   linxea: lazyWithRetry(() => import('./LinxeaTab').then((m) => ({ default: m.LinxeaTab }))),
+  'credit-agricole': lazyWithRetry(() => import('./CreditAgricoleTab').then((m) => ({ default: m.CreditAgricoleTab }))),
   lucya: lazyWithRetry(() => import('./LucyaTab').then((m) => ({ default: m.LucyaTab }))),
   visibility: lazyWithRetry(() => import('./AccountsVisibilityTab').then((m) => ({ default: m.AccountsVisibilityTab }))),
   degiro: lazyWithRetry(() => import('./DegiroTab').then((m) => ({ default: m.DegiroTab }))),
@@ -69,7 +70,7 @@ const PANELS: Record<Exclude<SyncConnectorId, 'banks'>, LazyExoticComponent<Comp
  */
 const SIGN_IN_PANELS = new Set<SyncConnectorId>([
   'actual', 'amex', 'amundi', 'banque-populaire', 'bnp', 'bourse-direct', 'bourso', 'caisse-epargne', 'cic', 'cmes',
-  'corum', 'degiro', 'finary', 'fortuneo', 'homebank', 'ibkr', 'lbp', 'linxea', 'louve', 'natixis', 'premiere-brique', 'revolut',
+  'corum', 'credit-agricole', 'degiro', 'finary', 'fortuneo', 'homebank', 'ibkr', 'lbp', 'linxea', 'louve', 'natixis', 'premiere-brique', 'revolut',
   'simplefin', 'sofidy', 'tr', 'wise', 'yomoni',
 ])
 
