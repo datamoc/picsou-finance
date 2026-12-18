@@ -111,6 +111,7 @@
 | 2026-12-14 | [Share the scheduled import path for bank connectors](./decisions/2026-12-14-scheduled-sidecars.md) | Active |
 | 2026-12-14 | [Keep a Natixis renewal when plan collection fails](./decisions/2026-12-14-natixis-renewal.md) | Active |
 | 2026-12-16 | [Redesign the interface on Astryx, with Hubot Sans and Libre Franklin](./decisions/2026-12-16-astryx-redesign.md) | Active |
+| 2026-12-18 | [A connector may exist only in Picsou Desktop](./decisions/2026-12-18-desktop-only-connectors.md) | Active |
 
 ## Feature notes
 
