@@ -498,6 +498,10 @@
     "monthOutgoing": "Sorties en {{month}}",
     "inCurrency": "En {{currency}}",
     "allLoansClosed": "Tous vos prêts sont clôturés",
+    "variation": {
+      "title": "Décomposition de la variation",
+      "hint": "Par famille de comptes, entre le premier relevé de la période et aujourd’hui."
+    },
     "unpinFromDashboard": "Retirer de l'accueil",
     "positions": {
       "title": "Positions",

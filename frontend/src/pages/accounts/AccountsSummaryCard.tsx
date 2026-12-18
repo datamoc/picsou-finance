@@ -9,8 +9,11 @@ import { PeriodChange } from '@/components/shared/PeriodChange'
 import { ValueChart } from '@/components/shared/ValueChart'
 import { useMoney } from '@/hooks/use-money'
 import { signedAmountClass } from '@/lib/money'
-import { PERIODS, pointsInRange, type Period } from '@/lib/periods'
-import { cn } from '@/lib/utils'
+import { PERIODS, pointsInRange, rangeStart, type Period } from '@/lib/periods'
+import { cn, toDate } from '@/lib/utils'
+import type { NetWorthPoint } from '@/features/history/api'
+import type { Account } from '@/types/api'
+import { VariationDecomposition } from './VariationDecomposition'
 
 /** One figure under the curve that the headline does not already give: a gain, what is still owed. */
 export interface SummaryFact {
@@ -47,6 +50,14 @@ interface AccountsSummaryCardProps {
    * balance is a saw over the month: its page shows the month's movements instead.
    */
   showsCurve?: boolean
+  /**
+   * The per-account readings behind the curve: under it, where the period's change came from,
+   * family by family, over the same period the selector picks. Left out, nothing is drawn.
+   */
+  variation?: {
+    accounts: readonly Account[]
+    history: readonly NetWorthPoint[] | null
+  }
 }
 
 /**
@@ -88,6 +99,7 @@ export function AccountsSummaryCard({
   footnote,
   now,
   showsCurve = true,
+  variation,
 }: AccountsSummaryCardProps) {
   const { t } = useTranslation()
   const money = useMoney()
@@ -97,6 +109,13 @@ export function AccountsSummaryCard({
     () => (showsCurve && history ? pointsInRange(history, period, now) : null),
     [showsCurve, history, period, now],
   )
+  // The decomposition reads the same period as the curve: its first reading with per-account
+  // totals inside the range, against the living balances.
+  const variationFirst = useMemo(() => {
+    if (!showsCurve || !variation?.history) return null
+    const start = rangeStart(period, now)?.getTime() ?? -Infinity
+    return variation.history.find((p) => p.accounts && toDate(p.date).getTime() >= start) ?? null
+  }, [showsCurve, variation, period, now])
   // A change needs two readings: with one, or none, no change is claimed and no curve drawn.
   const first = points && points.length >= 2 ? points[0].total : null
   const delta = first != null ? value - first : null
@@ -143,6 +162,11 @@ export function AccountsSummaryCard({
           </div>
         ) : (
           <ValueChart points={points} label={label} />
+        )}
+
+        {/* Where the change came from, over the same period the curve draws. */}
+        {showsCurve && points != null && points.length >= 2 && variation && variationFirst && (
+          <VariationDecomposition accounts={variation.accounts} first={variationFirst} />
         )}
 
         {/* The selection's own figures, below the curve and named: a gain counts since the money

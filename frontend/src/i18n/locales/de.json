@@ -485,6 +485,10 @@
     "monthOutgoing": "Ausgänge im {{month}}",
     "inCurrency": "In {{currency}}",
     "allLoansClosed": "Alle Ihre Darlehen sind abgeschlossen",
+    "variation": {
+      "title": "Aufschlüsselung der Veränderung",
+      "hint": "Nach Kontofamilien, zwischen der ersten Erfassung im Zeitraum und heute."
+    },
     "unpinFromDashboard": "Von der Startseite lösen",
     "positions": {
       "title": "Positionen",

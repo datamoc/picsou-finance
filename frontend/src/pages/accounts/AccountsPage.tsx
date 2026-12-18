@@ -428,6 +428,7 @@ export function AccountsPage() {
             facts={summaryFacts}
             footnote={summaryFootnote}
             now={now}
+            variation={{ accounts: filteredNonPockets, history: historyData ?? null }}
           />
         )}
 

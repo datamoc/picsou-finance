@@ -485,6 +485,10 @@
     "monthOutgoing": "Salidas en {{month}}",
     "inCurrency": "En {{currency}}",
     "allLoansClosed": "Todos sus préstamos están cerrados",
+    "variation": {
+      "title": "Desglose del cambio",
+      "hint": "Por familia de cuentas, entre la primera lectura del periodo y hoy."
+    },
     "unpinFromDashboard": "Quitar del inicio",
     "positions": {
       "title": "Posiciones",

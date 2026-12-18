@@ -498,6 +498,10 @@
     "monthOutgoing": "Money out, {{month}}",
     "inCurrency": "In {{currency}}",
     "allLoansClosed": "All your loans are closed",
+    "variation": {
+      "title": "Breakdown of the change",
+      "hint": "By account family, between the period's first reading and today."
+    },
     "unpinFromDashboard": "Unpin from Home",
     "positions": {
       "title": "Holdings",

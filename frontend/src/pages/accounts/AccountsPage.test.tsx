@@ -919,3 +919,56 @@ describe('AccountsPage - account holders', () => {
   })
 })
 
+describe('AccountsPage - variation decomposition', () => {
+  beforeEach(() => {
+    useAccounts.mockReset()
+    useHistory.mockReset()
+    usePeerLoansOverview.mockReturnValue({ data: undefined })
+  })
+
+  /** A bar's label, as the card prints it: the sign, then the whole-euro amount. */
+  const signed = (value: number) =>
+    `${value > 0 ? '+' : ''}${fr.amount(value, undefined, { maximumFractionDigits: 0 }).replace(/\s/g, ' ')}`
+
+  it('breaks the period change down by account family, summing to the headline delta', () => {
+    const accounts = [
+      { ...investmentAccount(1, 'OTHER', 2500), type: 'CHECKING' } as Account,
+      investmentAccount(2, 'PEA', 15000),
+      // A loan counts against net worth: paid down from 95 000 to 90 000, it gains 5 000.
+      { ...investmentAccount(3, 'OTHER', 90000), type: 'LOAN' } as Account,
+      // A property written down from 320 000 to 300 000 loses 20 000.
+      property(4, 300000),
+    ]
+    useAccounts.mockReturnValue({ data: accounts, isLoading: false })
+    useHistory.mockReturnValue({
+      data: split([
+        [daysAgo(60), { 1: 2000, 2: 14000, 3: -95000, 4: 320000 }],
+        [daysAgo(0), { 1: 2500, 2: 15000, 3: -90000, 4: 300000 }],
+      ]),
+      isLoading: false,
+    })
+
+    render(<AccountsPage />)
+
+    expect(screen.getByText('accounts.variation.title')).toBeInTheDocument()
+    // Checking +500, stocks +1 000, debts +5 000 (amortisation), real estate −20 000.
+    expect(screen.getByText(signed(500))).toBeInTheDocument()
+    expect(screen.getByText(signed(1000))).toBeInTheDocument()
+    expect(screen.getByText(signed(5000))).toBeInTheDocument()
+    expect(screen.getByText(signed(-20000))).toBeInTheDocument()
+    // The families are named as the tabs name them.
+    expect(screen.getAllByText('accounts.filters.CHECKING').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('accounts.filters.DEBTS').length).toBeGreaterThan(0)
+  })
+
+  it('draws no decomposition while the period holds a single reading', () => {
+    const accounts = [investmentAccount(1, 'PEA', 1000)]
+    useAccounts.mockReturnValue({ data: accounts, isLoading: false })
+    useHistory.mockReturnValue({ data: history(accounts), isLoading: false })
+
+    render(<AccountsPage />)
+
+    expect(screen.queryByText('accounts.variation.title')).not.toBeInTheDocument()
+  })
+})
+
