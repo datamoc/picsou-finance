@@ -575,6 +575,12 @@ async fn webview_fetch_json(
     if !reply.ok || reply.text.len() > MAX_RESPONSE_BYTES {
         return Err(unavailable());
     }
+    tracing::info!(
+        path,
+        status = reply.status,
+        bytes = reply.text.len(),
+        "Crédit Agricole WebView fetch answered"
+    );
     match reply.status {
         200 => ca_parsers::loads(&reply.text)
             .map_err(|code| ApiError::new(StatusCode::BAD_GATEWAY, code)),

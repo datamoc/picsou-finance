@@ -90,6 +90,16 @@ fn text<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+/// The balance as the bank wrote it: a JSON number (what the real site sends) or a string.
+/// A number goes through its own decimal text, never through a float calculation.
+fn balance_text(item: &Value) -> Option<String> {
+    match item.get("solde")? {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) => Some(s.trim().to_owned()).filter(|s| !s.is_empty()),
+        _ => None,
+    }
+}
+
 /// Parses the answer for one family (`COMPTES` or `PLACEMENTS`): the list under that key.
 pub fn parse_family(root: &Value, family: &str) -> Result<Parsed, ParseError> {
     let list = root
@@ -100,6 +110,19 @@ pub fn parse_family(root: &Value, family: &str) -> Result<Parsed, ParseError> {
         return Err("UPSTREAM_FORMAT_CHANGED");
     }
     let mut parsed = Parsed::default();
+    // Value-free trace: field names and counts only, never an amount, a number or a label.
+    let key_names = |v: Option<&serde_json::Value>| -> Vec<String> {
+        v.and_then(|v| v.as_object())
+            .map(|o| o.keys().cloned().collect())
+            .unwrap_or_default()
+    };
+    tracing::info!(
+        family,
+        top_level_keys = ?key_names(Some(root)),
+        items = list.len(),
+        first_item_keys = ?key_names(list.first()),
+        "Crédit Agricole family read"
+    );
     for item in list {
         let code = text(item, "code_produit").ok_or("UPSTREAM_FORMAT_CHANGED")?;
         let number = text(item, "numero_compte").ok_or("UPSTREAM_FORMAT_CHANGED")?;
@@ -111,6 +134,11 @@ pub fn parse_family(root: &Value, family: &str) -> Result<Parsed, ParseError> {
             CODE_CURRENT_ACCOUNT => "CURRENT_ACCOUNT",
             CODE_PER => "PER",
             _ => {
+                tracing::info!(
+                    family,
+                    product_code = code,
+                    "Crédit Agricole product not imported: kind not supported"
+                );
                 parsed.unsupported.push(UnsupportedProduct {
                     external_id,
                     family_code: family.to_owned(),
@@ -119,14 +147,27 @@ pub fn parse_family(root: &Value, family: &str) -> Result<Parsed, ParseError> {
             }
         };
         // A product the bank does not value yet has no balance: not imported, never a false zero.
-        let Some(balance) = text(item, "solde") else {
+        let Some(balance) = balance_text(item) else {
+            let solde_json_type = match item.get("solde") {
+                None => "absent",
+                Some(Value::Null) => "null",
+                Some(Value::String(_)) => "empty string",
+                Some(Value::Number(_)) => "number",
+                Some(_) => "other",
+            };
+            tracing::info!(
+                family,
+                product_code = code,
+                solde_json_type,
+                "Crédit Agricole product not imported: no balance text"
+            );
             parsed.unsupported.push(UnsupportedProduct {
                 external_id,
                 family_code: family.to_owned(),
             });
             continue;
         };
-        let balance = parse_amount(balance).ok_or("UPSTREAM_FORMAT_CHANGED")?;
+        let balance = parse_amount(&balance).ok_or("UPSTREAM_FORMAT_CHANGED")?;
         let name = text(item, "libelle_produit_commercial")
             .or_else(|| text(item, "libelle"))
             .unwrap_or("Crédit Agricole")
@@ -188,6 +229,20 @@ mod tests {
         assert_eq!(parsed.accounts[0].balance, dec("-12.50"));
         let listed: Vec<_> = parsed.unsupported.iter().map(|u| &*u.external_id).collect();
         assert_eq!(listed, ["03039-22222222222", "00001-33333333333"]);
+    }
+
+    #[test]
+    fn a_balance_sent_as_a_json_number_is_read() {
+        let root = json!({
+            "COMPTES": [
+                { "code_produit": "00001", "numero_compte": "1", "solde": -12.5 },
+                { "code_produit": "00001", "numero_compte": "2", "solde": 1000 }
+            ],
+        });
+        let parsed = parse_family(&root, "COMPTES").unwrap();
+        assert_eq!(parsed.accounts[0].balance, dec("-12.5"));
+        assert_eq!(parsed.accounts[1].balance, dec("1000"));
+        assert!(parsed.unsupported.is_empty());
     }
 
     #[test]
