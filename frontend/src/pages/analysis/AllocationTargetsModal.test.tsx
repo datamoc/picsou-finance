@@ -30,7 +30,8 @@ vi.mock('react-i18next', () => ({
 const baseTargets: AllocationTargets = {
   monthlyEssentialExpenses: null,
   safetyNetMonths: 6,
-  bondsPct: 20,
+  monetaryPct: 10,
+  bondsPct: 10,
   realEstatePct: 30,
   equityPct: 30,
   cryptoPct: 10,
@@ -362,16 +363,16 @@ describe('AllocationTargetsModal', () => {
     render(<AllocationTargetsModal open onOpenChange={vi.fn()} targets={baseTargets} />)
 
     const bonds = shareField('BONDS') as HTMLInputElement
-    expect(bonds.value).toBe('20')
-    fireEvent.change(bonds, { target: { value: '30' } })
-    // 30 + 30 + 30 + 10 + 10 = 110: the total says what is over, and Save refuses.
+    expect(bonds.value).toBe('10')
+    fireEvent.change(bonds, { target: { value: '20' } })
+    // 10 + 20 + 30 + 30 + 10 + 10 = 110: the total says what is over, and Save refuses.
     expect(screen.getByText(/^analysis\.targets\.sumOver/)).toHaveTextContent(/^analysis\.targets\.sumOver:10\s?%,100\s?%$/)
     expectSaveRefused()
 
     fireEvent.change(shareField('EQUITY'), { target: { value: '20' } })
     fireEvent.click(saveButton())
     expect(mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ bondsPct: 30, equityPct: 20 }),
+      expect.objectContaining({ bondsPct: 20, equityPct: 20 }),
       expect.any(Object),
     )
   })
@@ -504,6 +505,7 @@ describe('AllocationTargetsModal', () => {
     expect(status()).toHaveClass('text-destructive')
 
     // Thirds that add up to 100 to the hundredth are 100, and an empty share counts as 0.
+    fireEvent.change(shareField('MONETARY'), { target: { value: '' } })
     fireEvent.change(shareField('BONDS'), { target: { value: '' } })
     fireEvent.change(shareField('REAL_ESTATE'), { target: { value: '33,33' } })
     fireEvent.change(shareField('EQUITY'), { target: { value: '33,33' } })
@@ -512,7 +514,7 @@ describe('AllocationTargetsModal', () => {
     expect(status()).toHaveTextContent(/^analysis\.targets\.sumOk/)
     fireEvent.click(saveButton())
     expect(mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ bondsPct: 0, realEstatePct: 33.33, equityPct: 33.33, cryptoPct: 33.34, alternativePct: 0 }),
+      expect.objectContaining({ monetaryPct: 0, bondsPct: 0, realEstatePct: 33.33, equityPct: 33.33, cryptoPct: 33.34, alternativePct: 0 }),
       expect.any(Object),
     )
   })

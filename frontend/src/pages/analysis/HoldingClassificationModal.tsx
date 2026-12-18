@@ -59,6 +59,7 @@ const COUNTRY_KEYS = [
 
 const TIER_KEYS: WealthTier[] = [
   'SAFETY_NET',
+  'MONETARY',
   'BONDS',
   'REAL_ESTATE',
   'EQUITY',

@@ -2,9 +2,9 @@ import type { AccountType, GoalProgress, WealthPyramid } from '@/types/api'
 import { parseAmount } from '@/lib/utils'
 
 /** The classes a shock applies to: the pyramid's tiers, the cushion and current accounts as cash. */
-export type ShockClass = 'EQUITY' | 'REAL_ESTATE' | 'CRYPTO' | 'ALTERNATIVE' | 'BONDS' | 'CASH'
+export type ShockClass = 'EQUITY' | 'REAL_ESTATE' | 'CRYPTO' | 'ALTERNATIVE' | 'MONETARY' | 'BONDS' | 'CASH'
 
-export const SHOCK_CLASSES: readonly ShockClass[] = ['EQUITY', 'REAL_ESTATE', 'CRYPTO', 'ALTERNATIVE', 'BONDS', 'CASH']
+export const SHOCK_CLASSES: readonly ShockClass[] = ['EQUITY', 'REAL_ESTATE', 'CRYPTO', 'ALTERNATIVE', 'MONETARY', 'BONDS', 'CASH']
 
 export interface Scenario {
   /** Percent change per class (-30 is a 30 % fall). A missing class does not move. */
@@ -147,7 +147,7 @@ export interface CustomDraft {
 }
 
 export const EMPTY_DRAFT: CustomDraft = {
-  shocks: { EQUITY: '', REAL_ESTATE: '', CRYPTO: '', ALTERNATIVE: '', BONDS: '', CASH: '' },
+  shocks: { EQUITY: '', REAL_ESTATE: '', CRYPTO: '', ALTERNATIVE: '', MONETARY: '', BONDS: '', CASH: '' },
   incomeLossMonths: '',
   monthlySavings: '',
   monthlyExpenses: '',

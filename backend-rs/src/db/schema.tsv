@@ -386,6 +386,7 @@ column	member_allocation_profile	crypto_pct	numeric
 column	member_allocation_profile	equity_pct	numeric
 column	member_allocation_profile	id	int8
 column	member_allocation_profile	member_id	int8
+column	member_allocation_profile	monetary_pct	numeric
 column	member_allocation_profile	monthly_essential_expenses	numeric
 column	member_allocation_profile	real_estate_pct	numeric
 column	member_allocation_profile	safety_net_months	int2

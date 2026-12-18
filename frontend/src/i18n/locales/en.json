@@ -541,7 +541,8 @@
     },
     "tiers": {
       "SAFETY_NET": "Emergency fund",
-      "BONDS": "Bonds & euro funds",
+      "MONETARY": "Money market & euro funds",
+      "BONDS": "Bonds",
       "REAL_ESTATE": "Real estate",
       "EQUITY": "Stocks & ETFs",
       "CRYPTO": "Crypto",
@@ -798,7 +799,8 @@
         "REAL_ESTATE": "Real estate (net of loan)",
         "CRYPTO": "Crypto",
         "ALTERNATIVE": "Alternative assets",
-        "BONDS": "Bonds and euro funds",
+        "MONETARY": "Money market and euro funds",
+        "BONDS": "Bonds",
         "CASH": "Cash"
       },
       "rows": {
@@ -836,6 +838,8 @@
         "REAL_ESTATE": "real estate {{percent}}",
         "CRYPTO": "crypto {{percent}}",
         "ALTERNATIVE": "alternative assets {{percent}}",
+        "MONETARY": "money market and euro funds {{percent}}",
+        "BONDS": "bonds {{percent}}",
         "CASH": "cash {{percent}}",
         "incomeLoss_one": "{{count}} month without income",
         "incomeLoss_other": "{{count}} months without income"
@@ -873,6 +877,8 @@
         "REAL_ESTATE": "Real estate",
         "CRYPTO": "Crypto",
         "ALTERNATIVE": "Alternative assets",
+        "MONETARY": "Money market & euro funds",
+        "BONDS": "Bonds",
         "CASH": "Cash"
       }
     },

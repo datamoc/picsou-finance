@@ -487,13 +487,14 @@ fn to_holding(holding: &LifeHolding, line_costs: bool, synced_at: DateTime<Utc>)
     }
 }
 
-/// CORUM's \`realEstate\` section is property, its euro fund and bond funds are bonds; every other
-/// line keeps the account's tier.
+/// CORUM's `realEstate` section is property, its euro fund reads as monetary and its bond funds
+/// as bonds; every other line keeps the account's tier.
 fn provider_tier(asset_class: Option<&str>, euro_fund: bool) -> Option<WealthTier> {
     match asset_class {
         Some("realEstate") => Some(WealthTier::RealEstate),
-        Some("euroLife" | "bondFund") => Some(WealthTier::Bonds),
-        _ if euro_fund => Some(WealthTier::Bonds),
+        Some("euroLife") => Some(WealthTier::Monetary),
+        Some("bondFund") => Some(WealthTier::Bonds),
+        _ if euro_fund => Some(WealthTier::Monetary),
         _ => None,
     }
 }
@@ -576,7 +577,7 @@ mod tests {
     }
 
     #[test]
-    fn provider_tier_reads_property_bonds_and_the_euro_fund() {
+    fn provider_tier_reads_property_monetary_bonds_and_the_euro_fund() {
         assert_eq!(
             provider_tier(Some("realEstate"), false),
             Some(WealthTier::RealEstate)
@@ -587,9 +588,9 @@ mod tests {
         );
         assert_eq!(
             provider_tier(Some("euroLife"), false),
-            Some(WealthTier::Bonds)
+            Some(WealthTier::Monetary)
         );
-        assert_eq!(provider_tier(None, true), Some(WealthTier::Bonds));
+        assert_eq!(provider_tier(None, true), Some(WealthTier::Monetary));
         assert_eq!(provider_tier(Some("equityFund"), false), None);
         assert_eq!(provider_tier(None, false), None);
     }

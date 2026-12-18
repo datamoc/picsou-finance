@@ -18,6 +18,7 @@ use crate::ledger::model::WealthTier;
 pub struct AllocationProfile {
     pub monthly_essential_expenses: Option<Decimal>,
     pub safety_net_months: i16,
+    pub monetary_pct: Decimal,
     pub bonds_pct: Decimal,
     pub real_estate_pct: Decimal,
     pub equity_pct: Decimal,
@@ -30,7 +31,8 @@ impl Default for AllocationProfile {
         Self {
             monthly_essential_expenses: None,
             safety_net_months: 6,
-            bonds_pct: Decimal::new(2000, 2),
+            monetary_pct: Decimal::new(1000, 2),
+            bonds_pct: Decimal::new(1000, 2),
             real_estate_pct: Decimal::new(3000, 2),
             equity_pct: Decimal::new(3000, 2),
             crypto_pct: Decimal::new(1000, 2),
@@ -44,6 +46,7 @@ impl AllocationProfile {
     pub fn target_for(&self, tier: WealthTier) -> Option<Decimal> {
         match tier {
             WealthTier::SafetyNet => None,
+            WealthTier::Monetary => Some(self.monetary_pct),
             WealthTier::Bonds => Some(self.bonds_pct),
             WealthTier::RealEstate => Some(self.real_estate_pct),
             WealthTier::Equity => Some(self.equity_pct),
@@ -59,8 +62,8 @@ pub async fn profile_for<'e>(
     member_id: i64,
 ) -> sqlx::Result<AllocationProfile> {
     let row: Option<AllocationProfile> = db::query_as(
-        "SELECT monthly_essential_expenses, safety_net_months, bonds_pct, real_estate_pct, equity_pct, \
-         crypto_pct, alternative_pct FROM member_allocation_profile WHERE member_id = $1",
+        "SELECT monthly_essential_expenses, safety_net_months, monetary_pct, bonds_pct, real_estate_pct, \
+         equity_pct, crypto_pct, alternative_pct FROM member_allocation_profile WHERE member_id = $1",
     )
     .bind(member_id)
     .fetch_optional(db)
@@ -70,6 +73,7 @@ pub async fn profile_for<'e>(
             use crate::accounts::scale::column as column_scale;
             p.monthly_essential_expenses = p.monthly_essential_expenses.map(|v| column_scale(v, 2));
             for pct in [
+                &mut p.monetary_pct,
                 &mut p.bonds_pct,
                 &mut p.real_estate_pct,
                 &mut p.equity_pct,
@@ -91,6 +95,8 @@ pub struct AllocationTargetsResponse {
     monthly_essential_expenses: Option<Decimal>,
     safety_net_months: i16,
     #[serde(with = "crate::accounts::jdecimal")]
+    monetary_pct: Decimal,
+    #[serde(with = "crate::accounts::jdecimal")]
     bonds_pct: Decimal,
     #[serde(with = "crate::accounts::jdecimal")]
     real_estate_pct: Decimal,
@@ -107,6 +113,7 @@ impl From<AllocationProfile> for AllocationTargetsResponse {
         Self {
             monthly_essential_expenses: p.monthly_essential_expenses,
             safety_net_months: p.safety_net_months,
+            monetary_pct: p.monetary_pct,
             bonds_pct: p.bonds_pct,
             real_estate_pct: p.real_estate_pct,
             equity_pct: p.equity_pct,
@@ -134,6 +141,8 @@ pub struct AllocationTargetsRequest {
     monthly_essential_expenses: Option<Decimal>,
     #[serde(default, deserialize_with = "short")]
     safety_net_months: Option<i16>,
+    /// Optional, unlike the others: a client written before the tier existed sends none.
+    monetary_pct: Option<Decimal>,
     /// Optional, unlike the others: a client written before the tier existed sends none.
     bonds_pct: Option<Decimal>,
     real_estate_pct: Option<Decimal>,
@@ -171,6 +180,9 @@ impl Validate for AllocationTargetsRequest {
             Some(m) if m > 24 => errors.add("safetyNetMonths", at_most(lang, 24)),
             _ => {}
         }
+        if self.monetary_pct.is_some_and(|v| v < Decimal::ZERO) {
+            errors.add("monetaryPct", at_least(lang, 0));
+        }
         if self.bonds_pct.is_some_and(|v| v < Decimal::ZERO) {
             errors.add("bondsPct", at_least(lang, 0));
         }
@@ -191,7 +203,14 @@ impl Validate for AllocationTargetsRequest {
             self.equity_pct,
             self.crypto_pct,
             self.alternative_pct,
-        ) && [self.bonds_pct.unwrap_or_default(), a, b, c, d]
+        ) && [
+            self.monetary_pct.unwrap_or_default(),
+            self.bonds_pct.unwrap_or_default(),
+            a,
+            b,
+            c,
+            d,
+        ]
             .into_iter()
             .try_fold(Decimal::ZERO, Decimal::checked_add)
             != Some(Decimal::ONE_HUNDRED)
@@ -219,6 +238,7 @@ pub async fn replace(
     let saved = AllocationProfile {
         monthly_essential_expenses: request.monthly_essential_expenses,
         safety_net_months: request.safety_net_months.unwrap_or_default(),
+        monetary_pct: request.monetary_pct.unwrap_or_default(),
         bonds_pct: request.bonds_pct.unwrap_or_default(),
         real_estate_pct: request.real_estate_pct.unwrap_or_default(),
         equity_pct: request.equity_pct.unwrap_or_default(),
@@ -228,10 +248,11 @@ pub async fn replace(
     let now = state.clock.now();
     db::query(
         "INSERT INTO member_allocation_profile (member_id, monthly_essential_expenses, safety_net_months, \
-         bonds_pct, real_estate_pct, equity_pct, crypto_pct, alternative_pct, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) ON CONFLICT (member_id) DO UPDATE SET \
+         monetary_pct, bonds_pct, real_estate_pct, equity_pct, crypto_pct, alternative_pct, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) ON CONFLICT (member_id) DO UPDATE SET \
          monthly_essential_expenses = EXCLUDED.monthly_essential_expenses, \
-         safety_net_months = EXCLUDED.safety_net_months, bonds_pct = EXCLUDED.bonds_pct, \
+         safety_net_months = EXCLUDED.safety_net_months, monetary_pct = EXCLUDED.monetary_pct, \
+         bonds_pct = EXCLUDED.bonds_pct, \
          real_estate_pct = EXCLUDED.real_estate_pct, \
          equity_pct = EXCLUDED.equity_pct, crypto_pct = EXCLUDED.crypto_pct, \
          alternative_pct = EXCLUDED.alternative_pct, updated_at = EXCLUDED.updated_at",
@@ -239,6 +260,7 @@ pub async fn replace(
     .bind(auth.member_id)
     .bind(saved.monthly_essential_expenses)
     .bind(saved.safety_net_months)
+    .bind(saved.monetary_pct)
     .bind(saved.bonds_pct)
     .bind(saved.real_estate_pct)
     .bind(saved.equity_pct)

@@ -26,7 +26,7 @@ async fn an_unconfigured_member_reads_the_defaults_without_a_row_being_written()
     let targets = get_json(&client, "/api/analysis/allocation-targets").await;
     assert_eq!(
         targets.to_string(),
-        r#"{"safetyNetMonths":6,"bondsPct":20.00,"realEstatePct":30.00,"equityPct":30.00,"cryptoPct":10.00,"alternativePct":10.00}"#
+        r#"{"safetyNetMonths":6,"monetaryPct":10.00,"bondsPct":10.00,"realEstatePct":30.00,"equityPct":30.00,"cryptoPct":10.00,"alternativePct":10.00}"#
     );
     let rows: i64 = picsou::db::query_scalar("SELECT count(*) FROM member_allocation_profile")
         .fetch_one(&app.state.db)
@@ -70,7 +70,7 @@ async fn targets_not_summing_to_one_hundred_are_a_422_and_missing_ones_say_so_fi
 async fn replacing_the_targets_creates_then_updates_one_row_and_answers_the_request_scale() {
     let app = TestApp::with_admin().await;
     let (_, client) = signed_in(&app, "alice").await;
-    let body = json!({"monthlyEssentialExpenses": 1500.5, "safetyNetMonths": 3, "bondsPct": 0, "realEstatePct": 40,
+    let body = json!({"monthlyEssentialExpenses": 1500.5, "safetyNetMonths": 3, "monetaryPct": 0, "bondsPct": 0, "realEstatePct": 40,
                       "equityPct": 45.5, "cryptoPct": 14.5, "alternativePct": 0});
     let saved = client
         .put("/api/analysis/allocation-targets")
@@ -164,7 +164,7 @@ async fn accounts_land_in_their_tiers_and_cash_sits_outside_the_allocation() {
         .iter()
         .map(|a| a["code"].as_str().unwrap())
         .collect();
-    assert_eq!(alerts, ["EMPTY_TIER", "EMPTY_TIER"]);
+    assert_eq!(alerts, ["EMPTY_TIER", "EMPTY_TIER", "EMPTY_TIER"]);
 }
 
 #[tokio::test]
@@ -290,7 +290,7 @@ async fn lines_are_split_by_override_then_provider_tier_then_coin_registry() {
 }
 
 #[tokio::test]
-async fn a_contracts_euro_fund_counts_as_bonds_and_its_unit_linked_lines_as_equity() {
+async fn a_contracts_euro_fund_counts_as_monetary_and_its_unit_linked_lines_as_equity() {
     let app = TestApp::with_admin().await;
     let (alice, client) = signed_in(&app, "alice").await;
     // The euro fund is what a contract holds outside its listed lines.
@@ -320,15 +320,17 @@ async fn a_contracts_euro_fund_counts_as_bonds_and_its_unit_linked_lines_as_equi
     assert_eq!(classified.status, 200, "{}", classified.text());
 
     let pyramid = get_json(&client, "/api/analysis/pyramid").await;
-    assert_eq!(pyramid["tiers"][0]["tier"], "BONDS");
-    assert_eq!(dec(&tier(&pyramid, "BONDS")["valueEur"]), d("5500"));
+    assert_eq!(pyramid["tiers"][0]["tier"], "MONETARY");
+    assert_eq!(dec(&tier(&pyramid, "MONETARY")["valueEur"]), d("5000"));
+    assert_eq!(dec(&tier(&pyramid, "BONDS")["valueEur"]), d("500"));
     assert_eq!(dec(&tier(&pyramid, "EQUITY")["valueEur"]), d("1000"));
-    assert_eq!(num(&tier(&pyramid, "BONDS")["targetPercent"]), "20.00");
+    assert_eq!(num(&tier(&pyramid, "MONETARY")["targetPercent"]), "10.00");
+    assert_eq!(num(&tier(&pyramid, "BONDS")["targetPercent"]), "10.00");
     assert_eq!(num(&pyramid["totalAssetsEur"]), "6500.00");
 }
 
 #[tokio::test]
-async fn bonds_have_their_own_target_and_a_client_unaware_of_it_still_saves() {
+async fn monetary_and_bonds_have_their_own_targets_and_a_client_unaware_of_them_still_saves() {
     let app = TestApp::with_admin().await;
     let (_, client) = signed_in(&app, "alice").await;
     let put = |body: Value| {
@@ -347,6 +349,7 @@ async fn bonds_have_their_own_target_and_a_client_unaware_of_it_still_saves() {
     )
     .await;
     assert_eq!(without.status, 200, "{}", without.text());
+    assert_eq!(num(&without.json()["monetaryPct"]), "0");
     assert_eq!(num(&without.json()["bondsPct"]), "0");
     let with = put(
         json!({"safetyNetMonths": 6, "bondsPct": 25, "realEstatePct": 25,
@@ -871,7 +874,7 @@ async fn the_projection_compounds_the_investable_base_only() {
         "{ends:?}"
     );
     let mix = &projection["allocation"][0]["tiers"];
-    assert_eq!(mix.as_array().unwrap().len(), 6);
+    assert_eq!(mix.as_array().unwrap().len(), 7);
     assert!(
         mix[0].get("targetPercent").is_none(),
         "the cushion has no percentage target"

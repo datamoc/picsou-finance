@@ -166,6 +166,7 @@ impl AssetClass {
 
 string_enum!(WealthTier {
     SafetyNet = "SAFETY_NET",
+    Monetary = "MONETARY",
     Bonds = "BONDS",
     RealEstate = "REAL_ESTATE",
     Equity = "EQUITY",
@@ -187,11 +188,13 @@ impl WealthTier {
     }
 
     /// The tier of the money an account holds outside its listed positions, or of its whole value
-    /// when it lists none. In a life-insurance or PER contract that money is the euro fund, which
-    /// insurers invest mostly in bonds; unit-linked lines keep the tier `of` gives them.
+    /// when it lists none. In a life-insurance or PER contract that money is the euro fund, a
+    /// capital-guaranteed pocket the insurer invests in bonds and money market: it reads as
+    /// monetary, not as the bond funds the contract's unit-linked lines may hold. Unit-linked
+    /// lines keep the tier `of` gives them.
     pub fn of_uninvested(account_type: AccountType) -> Self {
         match account_type {
-            AccountType::AssuranceVie | AccountType::Per => Self::Bonds,
+            AccountType::AssuranceVie | AccountType::Per => Self::Monetary,
             other => Self::of(other),
         }
     }

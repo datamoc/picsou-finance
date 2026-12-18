@@ -15,6 +15,7 @@ import { ProjectionTooltipFrame, ProjectionTooltipLine } from './ProjectionToolt
 /** Bottom to top, heaviest first — the order the pyramid itself reads in. */
 const TIER_ORDER: WealthTier[] = [
   'SAFETY_NET',
+  'MONETARY',
   'BONDS',
   'REAL_ESTATE',
   'EQUITY',
@@ -23,11 +24,11 @@ const TIER_ORDER: WealthTier[] = [
 ]
 
 /**
- * Steps of the slice ramp spread over its whole length, deepest at the bottom: six stacked bands
- * need two steps between neighbours to stay apart, and the order of the greens follows
+ * Steps of the slice ramp spread over its whole length, deepest at the bottom: seven stacked
+ * bands need two steps between neighbours to stay apart, and the order of the greens follows
  * the order of the stack. The tier's name in the table beside each swatch carries its identity.
  */
-const TIER_STEP = [0, 2, 4, 6, 8, 9]
+const TIER_STEP = [0, 2, 3, 5, 6, 8, 9]
 const TIER_COLOR: Record<WealthTier, string> = Object.fromEntries(
   TIER_ORDER.map((tier, i) => [tier, sliceColor(TIER_STEP[i])]),
 ) as Record<WealthTier, string>

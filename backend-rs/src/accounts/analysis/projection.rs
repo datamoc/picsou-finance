@@ -26,10 +26,11 @@ const MAX_YEARS: i64 = 40;
 /// MathContext(20, HALF_UP), the precision every monthly compounding step is rounded to.
 const DIGITS: u32 = 20;
 
-/// The headline curve compounds the cushion, bonds, equity and crypto; property does not grow at
-/// an equity rate and would inflate every scenario.
-const INVESTABLE: [WealthTier; 4] = [
+/// The headline curve compounds the cushion, monetary, bonds, equity and crypto; property does not
+/// grow at an equity rate and would inflate every scenario.
+const INVESTABLE: [WealthTier; 5] = [
     WealthTier::SafetyNet,
+    WealthTier::Monetary,
     WealthTier::Bonds,
     WealthTier::Equity,
     WealthTier::Crypto,
@@ -49,6 +50,7 @@ fn assumptions() -> [(&'static str, Decimal); 4] {
 fn tier_rate(tier: WealthTier) -> Decimal {
     match tier {
         WealthTier::SafetyNet => Decimal::new(20, 1),
+        WealthTier::Monetary => Decimal::new(25, 1),
         WealthTier::Bonds => Decimal::new(30, 1),
         WealthTier::Equity | WealthTier::Crypto => Decimal::new(75, 1),
         WealthTier::RealEstate | WealthTier::Alternative => Decimal::ZERO,
@@ -624,6 +626,7 @@ mod tests {
             Decimal::from(100_000_000_000_i64),
             Decimal::ZERO,
             Decimal::ZERO,
+            Decimal::ZERO,
             Decimal::from(100_000_000_000_i64),
             Decimal::ZERO,
             Decimal::ZERO,
@@ -647,19 +650,20 @@ mod tests {
         assert_eq!(sc.points.len(), 51);
         assert!(sc.points.last().unwrap().value_eur <= scale2(MAX_PROJECTED_EUR));
 
-        let alloc = allocation(&mix, &[None; 6], &[plan], start, 50);
+        let alloc = allocation(&mix, &[None; TIER_COUNT], &[plan], start, 50);
         assert_eq!(alloc.len(), 51);
 
         // Near-zero cancelling total must not panic on percentage division.
         let cancel_mix = [
             MAX_PROJECTED_EUR,
             Decimal::ZERO,
+            Decimal::ZERO,
             -MAX_PROJECTED_EUR,
             Decimal::new(1, 8),
             Decimal::ZERO,
             Decimal::ZERO,
         ];
-        let cancel_alloc = allocation(&cancel_mix, &[None; 6], &[], start, 1);
+        let cancel_alloc = allocation(&cancel_mix, &[None; TIER_COUNT], &[], start, 1);
         assert_eq!(cancel_alloc.len(), 2);
 
         // Two tiers at MAX_PROJECTED_EUR must each report 50% (sum 100%, never 200%).
@@ -667,14 +671,15 @@ mod tests {
             MAX_PROJECTED_EUR,
             Decimal::ZERO,
             Decimal::ZERO,
+            Decimal::ZERO,
             MAX_PROJECTED_EUR,
             Decimal::ZERO,
             Decimal::ZERO,
         ];
-        let equal_alloc = allocation(&equal_caps, &[None; 6], &[], start, 1);
+        let equal_alloc = allocation(&equal_caps, &[None; TIER_COUNT], &[], start, 1);
         let pcts: Vec<Decimal> = equal_alloc[0].tiers.iter().map(|t| t.percent).collect();
         assert_eq!(pcts[0], Decimal::new(5000, 2));
-        assert_eq!(pcts[3], Decimal::new(5000, 2));
+        assert_eq!(pcts[4], Decimal::new(5000, 2));
         assert_eq!(
             pcts.iter().copied().sum::<Decimal>(),
             Decimal::new(10000, 2)
@@ -685,15 +690,16 @@ mod tests {
         let signed_caps = [
             MAX_PROJECTED_EUR * Decimal::from(2),
             Decimal::ZERO,
+            Decimal::ZERO,
             -MAX_PROJECTED_EUR,
             Decimal::ZERO,
             Decimal::ZERO,
             Decimal::ZERO,
         ];
-        let signed_alloc = allocation(&signed_caps, &[None; 6], &[], start, 1);
+        let signed_alloc = allocation(&signed_caps, &[None; TIER_COUNT], &[], start, 1);
         let signed_pcts: Vec<Decimal> = signed_alloc[0].tiers.iter().map(|t| t.percent).collect();
         assert_eq!(signed_pcts[0], Decimal::new(20000, 2));
-        assert_eq!(signed_pcts[2], Decimal::new(-10000, 2));
+        assert_eq!(signed_pcts[3], Decimal::new(-10000, 2));
         assert_eq!(
             signed_pcts.iter().copied().sum::<Decimal>(),
             Decimal::new(10000, 2)
@@ -709,6 +715,7 @@ mod tests {
         };
         let blended = effective_rate(
             &[
+                Decimal::ZERO,
                 Decimal::ZERO,
                 Decimal::ZERO,
                 Decimal::ZERO,

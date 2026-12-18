@@ -236,7 +236,7 @@ async fn all_roadmap_endpoints_execute_cleanly_on_sqlite() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "rebalance: {rebal}");
-    assert_eq!(rebal["rows"].as_array().unwrap().len(), 5);
+    assert_eq!(rebal["rows"].as_array().unwrap().len(), 6);
 
     // 4. Performance TWR/MWR + Benchmarks
     let (st, perf) = req_json(

@@ -2473,7 +2473,14 @@ export interface RealizedPnlResponse {
 
 // --- Analysis: the investment pyramid ---
 
-export type WealthTier = 'SAFETY_NET' | 'BONDS' | 'REAL_ESTATE' | 'EQUITY' | 'CRYPTO' | 'ALTERNATIVE'
+export type WealthTier =
+  | 'SAFETY_NET'
+  | 'MONETARY'
+  | 'BONDS'
+  | 'REAL_ESTATE'
+  | 'EQUITY'
+  | 'CRYPTO'
+  | 'ALTERNATIVE'
 
 export interface TierAccount {
   accountId: number
@@ -2482,7 +2489,7 @@ export interface TierAccount {
   valueEur: number
 }
 
-/** Only the four investment tiers appear; the cushion is measured in euros, not as a share. */
+/** The investment tiers appear as shares; the cushion is measured in euros, not as a share. */
 export interface WealthTierLine {
   tier: Exclude<WealthTier, 'SAFETY_NET'>
   valueEur: number
@@ -2544,6 +2551,7 @@ export interface WealthPyramid {
 export interface AllocationTargets {
   monthlyEssentialExpenses: number | null
   safetyNetMonths: number
+  monetaryPct: number
   bondsPct: number
   realEstatePct: number
   equityPct: number

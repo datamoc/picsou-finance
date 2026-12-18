@@ -16,7 +16,7 @@ import { extractErrorMessage } from '@/lib/errors'
 import type { AllocationTargets, AllocationTargetsRequest, WealthTier } from '@/types/api'
 
 /** The tiers that carry a percentage target; the safety net is an absolute amount. */
-const TARGET_TIERS = ['BONDS', 'REAL_ESTATE', 'EQUITY', 'CRYPTO', 'ALTERNATIVE'] as const
+const TARGET_TIERS = ['MONETARY', 'BONDS', 'REAL_ESTATE', 'EQUITY', 'CRYPTO', 'ALTERNATIVE'] as const
 type TargetTier = (typeof TARGET_TIERS)[number]
 const EMPTY_CALENDAR: never[] = []
 const UNUSED_TODAY = new Date(0)
@@ -139,6 +139,7 @@ function TargetsForm({
           : ''
   const [months, setMonths] = useState(() => String(targets.safetyNetMonths))
   const [shares, setShares] = useState<Record<TargetTier, string>>(() => ({
+    MONETARY: String(targets.monetaryPct),
     BONDS: String(targets.bondsPct),
     REAL_ESTATE: String(targets.realEstatePct),
     EQUITY: String(targets.equityPct),
@@ -169,10 +170,11 @@ function TargetsForm({
     // Save stays pressable: every field already says under it what is wrong, and the total
     // what is missing, so a press that cannot save does nothing more.
     if (parsedMonths === null || !balanced || !expensesValid) return
-    const [bondsPct, realEstatePct, equityPct, cryptoPct, alternativePct] = parsedShares as number[]
+    const [monetaryPct, bondsPct, realEstatePct, equityPct, cryptoPct, alternativePct] = parsedShares as number[]
     onSubmit({
       monthlyEssentialExpenses: parsedExpenses,
       safetyNetMonths: parsedMonths,
+      monetaryPct,
       bondsPct,
       realEstatePct,
       equityPct,

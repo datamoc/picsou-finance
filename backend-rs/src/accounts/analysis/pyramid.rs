@@ -28,7 +28,8 @@ const SCALE: u32 = 8;
 pub const TIER_COUNT: usize = WealthTier::ALL.len();
 
 /// The tiers the target percentages divide; the safety net is measured in euros instead.
-pub const INVESTMENT_TIERS: [WealthTier; 5] = [
+pub const INVESTMENT_TIERS: [WealthTier; 6] = [
+    WealthTier::Monetary,
     WealthTier::Bonds,
     WealthTier::RealEstate,
     WealthTier::Equity,
@@ -341,7 +342,7 @@ pub async fn pyramid(
     Ok(assemble(tally, &profile, property.loan_to_value))
 }
 
-/// Splits a holding's EUR value across Equity, Bonds and SafetyNet (monetary cash) according to a
+/// Splits a holding's EUR value across Equity, Bonds and Monetary (the cash bucket) according to a
 /// complex product's percentage breakdown (`equity_pct + bonds_pct + cash_pct == 100`), assigning
 /// any sub-unit rounding remainder to the last non-zero bucket so the total is exact and 0% buckets
 /// never receive dust.
@@ -367,7 +368,7 @@ fn split_by_mix(value: Decimal, mix: (Decimal, Decimal, Decimal)) -> [(WealthTie
     [
         (WealthTier::Equity, eq),
         (WealthTier::Bonds, bonds),
-        (WealthTier::SafetyNet, cash),
+        (WealthTier::Monetary, cash),
     ]
 }
 
@@ -628,7 +629,7 @@ mod tests {
         );
         assert_eq!(parts[0], (WealthTier::Equity, Decimal::new(750_00, 2)));
         assert_eq!(parts[1], (WealthTier::Bonds, Decimal::ZERO));
-        assert_eq!(parts[2], (WealthTier::SafetyNet, Decimal::new(250_00, 2)));
+        assert_eq!(parts[2], (WealthTier::Monetary, Decimal::new(250_00, 2)));
         let sum: Decimal = parts.iter().map(|(_, v)| *v).sum();
         assert_eq!(sum, Decimal::new(1000_00, 2));
 
@@ -641,7 +642,7 @@ mod tests {
                 Decimal::ZERO,
             ),
         );
-        assert_eq!(parts2[2], (WealthTier::SafetyNet, Decimal::ZERO));
+        assert_eq!(parts2[2], (WealthTier::Monetary, Decimal::ZERO));
         assert_eq!(parts2[0].1 + parts2[1].1, Decimal::new(100_00, 2));
     }
 }

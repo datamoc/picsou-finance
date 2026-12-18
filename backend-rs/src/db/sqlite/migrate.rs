@@ -61,6 +61,8 @@ const V23_HOLDING_CLASSIFICATION_MIX: &str =
 
 const V24_ACCOUNT_HOLDER: &str = include_str!("migrations/V24__account_holder.sql");
 
+const V25_WEALTH_TIER_MONETARY: &str = include_str!("migrations/V25__wealth_tier_monetary.sql");
+
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
 
@@ -293,6 +295,13 @@ pub fn migrations() -> Vec<SqliteMigration> {
             sql: V24_ACCOUNT_HOLDER,
             checksum: sha256_checksum(V24_ACCOUNT_HOLDER),
             mode: MigrationMode::Transactional,
+        },
+        SqliteMigration {
+            version: "25",
+            description: "wealth tier monetary",
+            sql: V25_WEALTH_TIER_MONETARY,
+            checksum: sha256_checksum(V25_WEALTH_TIER_MONETARY),
+            mode: MigrationMode::TableRebuild,
         },
     ]
 }
@@ -972,6 +981,83 @@ mod tests {
         .expect("v7 rebuild");
         db.verify_schema().expect("schema parity after V7");
         let integrity = db.check_integrity().expect("integrity check after V7");
+        assert!(integrity.integrity_ok, "{:?}", integrity.integrity_messages);
+    }
+
+    #[test]
+    fn v25_splits_the_euro_fund_into_monetary_and_keeps_every_row() {
+        let db = SqliteDb::open_in_memory().expect("open in-memory SQLite");
+        let all = migrations();
+        let before_v25 = all.iter().position(|m| m.version == "25").expect("V25");
+        db.with_conn(|conn| {
+            assert_eq!(migrate_with(conn, &all[..before_v25])?, before_v25);
+            conn.execute_batch(
+                "INSERT INTO family_member (id, display_name, is_managed) VALUES (1, 'Doe', 0);
+                 INSERT INTO account (id, name, type, currency, current_balance, is_manual, member_id)
+                     VALUES (10, 'Contract', 'ASSURANCE_VIE', 'EUR', '0', 1, 1);
+                 INSERT INTO account_holding (id, account_id, ticker, quantity, provider_wealth_tier)
+                     VALUES (7, 10, 'PSUC', '2', 'BONDS');
+                 INSERT INTO holding_classification
+                     (member_id, ticker, wealth_tier, equity_pct, bonds_pct, cash_pct)
+                     VALUES (1, 'PSUC', 'BONDS', '50.00', '30.00', '20.00');
+                 INSERT INTO member_allocation_profile
+                     (member_id, bonds_pct, real_estate_pct, equity_pct, crypto_pct, alternative_pct)
+                     VALUES (1, '20.00', '30.00', '30.00', '10.00', '10.00');",
+            )?;
+
+            assert_eq!(migrate_with(conn, &all)?, all.len() - before_v25);
+
+            // Every row survives the rebuild; the new target starts at 0 so saved sums still hold.
+            let profile: (String, String, String) = conn.query_row(
+                "SELECT bonds_pct, monetary_pct, equity_pct FROM member_allocation_profile",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            assert_eq!(
+                profile,
+                ("20.00".to_owned(), "0".to_owned(), "30.00".to_owned())
+            );
+            let classification: (Option<String>, Option<String>, Option<String>, Option<String>) =
+                conn.query_row(
+                    "SELECT wealth_tier, equity_pct, bonds_pct, cash_pct FROM holding_classification",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )?;
+            assert_eq!(
+                classification,
+                (
+                    Some("BONDS".to_owned()),
+                    Some("50.00".to_owned()),
+                    Some("30.00".to_owned()),
+                    Some("20.00".to_owned())
+                )
+            );
+            let tier: Option<String> = conn.query_row(
+                "SELECT provider_wealth_tier FROM account_holding",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(tier, Some("BONDS".to_owned()));
+
+            // The new tier is accepted everywhere it is stored, an unknown one still refused.
+            conn.execute_batch(
+                "UPDATE account_holding SET provider_wealth_tier = 'MONETARY';
+                 UPDATE holding_classification SET wealth_tier = 'MONETARY';
+                 UPDATE member_allocation_profile SET monetary_pct = '10.00', bonds_pct = '10.00';",
+            )?;
+            let unknown = conn
+                .execute("UPDATE holding_classification SET wealth_tier = 'GOLD'", [])
+                .expect_err("an unknown tier must be rejected");
+            assert!(unknown.to_string().contains("CHECK constraint failed"));
+            let unbalanced = conn
+                .execute("UPDATE member_allocation_profile SET monetary_pct = '50.00'", [])
+                .expect_err("a sum above 100 must be rejected");
+            assert!(unbalanced.to_string().contains("CHECK constraint failed"));
+            Ok(())
+        })
+        .expect("v25 rebuild");
+        db.verify_schema().expect("schema parity after V25");
+        let integrity = db.check_integrity().expect("integrity check after V25");
         assert!(integrity.integrity_ok, "{:?}", integrity.integrity_messages);
     }
 

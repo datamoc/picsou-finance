@@ -528,7 +528,8 @@
     },
     "tiers": {
       "SAFETY_NET": "Colchón de seguridad",
-      "BONDS": "Bonos y fondos en euros",
+      "MONETARY": "Monetario y fondos en euros",
+      "BONDS": "Bonos",
       "REAL_ESTATE": "Inmobiliario",
       "EQUITY": "Acciones y ETF",
       "CRYPTO": "Cripto",
@@ -785,7 +786,8 @@
         "REAL_ESTATE": "Inmobiliario (neto del préstamo)",
         "CRYPTO": "Cripto",
         "ALTERNATIVE": "Activos alternativos",
-        "BONDS": "Bonos y fondos en euros",
+        "MONETARY": "Monetario y fondos en euros",
+        "BONDS": "Bonos",
         "CASH": "Liquidez"
       },
       "rows": {
@@ -823,6 +825,8 @@
         "REAL_ESTATE": "inmobiliario {{percent}}",
         "CRYPTO": "cripto {{percent}}",
         "ALTERNATIVE": "activos alternativos {{percent}}",
+        "MONETARY": "monetario y fondos en euros {{percent}}",
+        "BONDS": "bonos {{percent}}",
         "CASH": "liquidez {{percent}}",
         "incomeLoss_one": "{{count}} mes sin ingresos",
         "incomeLoss_other": "{{count}} meses sin ingresos"
@@ -860,6 +864,8 @@
         "REAL_ESTATE": "Inmobiliario",
         "CRYPTO": "Cripto",
         "ALTERNATIVE": "Activos alternativos",
+        "MONETARY": "Monetario y fondos en euros",
+        "BONDS": "Bonos",
         "CASH": "Liquidez"
       }
     },

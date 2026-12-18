@@ -541,7 +541,8 @@
     },
     "tiers": {
       "SAFETY_NET": "Matelas de sécurité",
-      "BONDS": "Obligations et fonds euros",
+      "MONETARY": "Monétaire et fonds euros",
+      "BONDS": "Obligations",
       "REAL_ESTATE": "Immobilier",
       "EQUITY": "Actions et ETF",
       "CRYPTO": "Crypto",
@@ -798,7 +799,8 @@
         "REAL_ESTATE": "Immobilier (net du crédit)",
         "CRYPTO": "Crypto",
         "ALTERNATIVE": "Actifs alternatifs",
-        "BONDS": "Obligations et fonds euros",
+        "MONETARY": "Monétaire et fonds euros",
+        "BONDS": "Obligations",
         "CASH": "Liquidités"
       },
       "rows": {
@@ -836,6 +838,8 @@
         "REAL_ESTATE": "immobilier {{percent}}",
         "CRYPTO": "crypto {{percent}}",
         "ALTERNATIVE": "actifs alternatifs {{percent}}",
+        "MONETARY": "monétaire et fonds euros {{percent}}",
+        "BONDS": "obligations {{percent}}",
         "CASH": "liquidités {{percent}}",
         "incomeLoss_one": "{{count}} mois sans revenus",
         "incomeLoss_other": "{{count}} mois sans revenus"
@@ -873,6 +877,8 @@
         "REAL_ESTATE": "Immobilier",
         "CRYPTO": "Crypto",
         "ALTERNATIVE": "Actifs alternatifs",
+        "MONETARY": "Monétaire et fonds euros",
+        "BONDS": "Obligations",
         "CASH": "Liquidités"
       }
     },

@@ -212,6 +212,7 @@ struct AccountTierRow {
 
 #[derive(DbFromRow)]
 struct TargetRow {
+    monetary_pct: Decimal,
     bonds_pct: Decimal,
     real_estate_pct: Decimal,
     equity_pct: Decimal,
@@ -221,7 +222,7 @@ struct TargetRow {
 
 fn account_type_to_tier(account_type: &str) -> Option<&'static str> {
     match account_type {
-        "ASSURANCE_VIE" | "PER" => Some("BONDS"),
+        "ASSURANCE_VIE" | "PER" => Some("MONETARY"),
         "REAL_ESTATE" | "SCPI" => Some("REAL_ESTATE"),
         "PEA" | "COMPTE_TITRES" | "BROKERAGE" | "EMPLOYEE_SAVINGS" => Some("EQUITY"),
         "CRYPTO" => Some("CRYPTO"),
@@ -243,21 +244,22 @@ async fn compute_rebalance_plan(
     .fetch_all(&state.db)
     .await?;
 
-    let mut totals = [0.0_f64; 5]; // BONDS, REAL_ESTATE, EQUITY, CRYPTO, ALTERNATIVE
+    let mut totals = [0.0_f64; 6]; // MONETARY, BONDS, REAL_ESTATE, EQUITY, CRYPTO, ALTERNATIVE
     for a in &accounts {
         let val = a.current_balance.to_f64().unwrap_or(0.0).max(0.0);
         match account_type_to_tier(&a.account_type) {
-            Some("BONDS") => totals[0] += val,
-            Some("REAL_ESTATE") => totals[1] += val,
-            Some("EQUITY") => totals[2] += val,
-            Some("CRYPTO") => totals[3] += val,
-            Some("ALTERNATIVE") => totals[4] += val,
+            Some("MONETARY") => totals[0] += val,
+            Some("BONDS") => totals[1] += val,
+            Some("REAL_ESTATE") => totals[2] += val,
+            Some("EQUITY") => totals[3] += val,
+            Some("CRYPTO") => totals[4] += val,
+            Some("ALTERNATIVE") => totals[5] += val,
             _ => {}
         }
     }
 
     let saved: Option<TargetRow> = crate::db::query_as(
-        "SELECT bonds_pct, real_estate_pct, equity_pct, crypto_pct, alternative_pct \
+        "SELECT monetary_pct, bonds_pct, real_estate_pct, equity_pct, crypto_pct, alternative_pct \
          FROM member_allocation_profile WHERE member_id = $1",
     )
     .bind(auth.member_id)
@@ -266,34 +268,37 @@ async fn compute_rebalance_plan(
 
     let mut target_pcts = match saved {
         Some(t) => [
+            t.monetary_pct.to_f64().unwrap_or(0.0),
             t.bonds_pct.to_f64().unwrap_or(0.0),
             t.real_estate_pct.to_f64().unwrap_or(30.0),
             t.equity_pct.to_f64().unwrap_or(30.0),
             t.crypto_pct.to_f64().unwrap_or(10.0),
             t.alternative_pct.to_f64().unwrap_or(10.0),
         ],
-        None => [20.0, 30.0, 30.0, 10.0, 10.0],
+        None => [10.0, 10.0, 30.0, 30.0, 10.0, 10.0],
     };
 
     if let Some(overrides) = &req.targets {
         for item in overrides {
             match item.tier.as_str() {
-                "BONDS" => target_pcts[0] = item.target_pct.clamp(0.0, 100.0),
-                "REAL_ESTATE" => target_pcts[1] = item.target_pct.clamp(0.0, 100.0),
-                "EQUITY" => target_pcts[2] = item.target_pct.clamp(0.0, 100.0),
-                "CRYPTO" => target_pcts[3] = item.target_pct.clamp(0.0, 100.0),
-                "ALTERNATIVE" => target_pcts[4] = item.target_pct.clamp(0.0, 100.0),
+                "MONETARY" => target_pcts[0] = item.target_pct.clamp(0.0, 100.0),
+                "BONDS" => target_pcts[1] = item.target_pct.clamp(0.0, 100.0),
+                "REAL_ESTATE" => target_pcts[2] = item.target_pct.clamp(0.0, 100.0),
+                "EQUITY" => target_pcts[3] = item.target_pct.clamp(0.0, 100.0),
+                "CRYPTO" => target_pcts[4] = item.target_pct.clamp(0.0, 100.0),
+                "ALTERNATIVE" => target_pcts[5] = item.target_pct.clamp(0.0, 100.0),
                 _ => {}
             }
         }
     }
 
     let tiers = vec![
-        ("BONDS".to_owned(), totals[0], target_pcts[0]),
-        ("REAL_ESTATE".to_owned(), totals[1], target_pcts[1]),
-        ("EQUITY".to_owned(), totals[2], target_pcts[2]),
-        ("CRYPTO".to_owned(), totals[3], target_pcts[3]),
-        ("ALTERNATIVE".to_owned(), totals[4], target_pcts[4]),
+        ("MONETARY".to_owned(), totals[0], target_pcts[0]),
+        ("BONDS".to_owned(), totals[1], target_pcts[1]),
+        ("REAL_ESTATE".to_owned(), totals[2], target_pcts[2]),
+        ("EQUITY".to_owned(), totals[3], target_pcts[3]),
+        ("CRYPTO".to_owned(), totals[4], target_pcts[4]),
+        ("ALTERNATIVE".to_owned(), totals[5], target_pcts[5]),
     ];
 
     Ok(axum::Json(solve_rebalance(

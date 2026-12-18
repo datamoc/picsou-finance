@@ -528,7 +528,8 @@
     },
     "tiers": {
       "SAFETY_NET": "Notgroschen",
-      "BONDS": "Anleihen & Euro-Fonds",
+      "MONETARY": "Geldmarkt & Euro-Fonds",
+      "BONDS": "Anleihen",
       "REAL_ESTATE": "Immobilien",
       "EQUITY": "Aktien & ETFs",
       "CRYPTO": "Krypto",
@@ -785,7 +786,8 @@
         "REAL_ESTATE": "Immobilien (abzüglich Kredit)",
         "CRYPTO": "Krypto",
         "ALTERNATIVE": "Alternative Anlagen",
-        "BONDS": "Anleihen und Euro-Fonds",
+        "MONETARY": "Geldmarkt und Euro-Fonds",
+        "BONDS": "Anleihen",
         "CASH": "Liquidität"
       },
       "rows": {
@@ -823,6 +825,8 @@
         "REAL_ESTATE": "Immobilien {{percent}}",
         "CRYPTO": "Krypto {{percent}}",
         "ALTERNATIVE": "alternative Anlagen {{percent}}",
+        "MONETARY": "Geldmarkt und Euro-Fonds {{percent}}",
+        "BONDS": "Anleihen {{percent}}",
         "CASH": "Liquidität {{percent}}",
         "incomeLoss_one": "{{count}} Monat ohne Einkommen",
         "incomeLoss_other": "{{count}} Monate ohne Einkommen"
@@ -860,6 +864,8 @@
         "REAL_ESTATE": "Immobilien",
         "CRYPTO": "Krypto",
         "ALTERNATIVE": "Alternative Anlagen",
+        "MONETARY": "Geldmarkt & Euro-Fonds",
+        "BONDS": "Anleihen",
         "CASH": "Liquidität"
       }
     },

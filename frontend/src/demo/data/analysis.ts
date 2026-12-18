@@ -8,14 +8,15 @@ import type {
 import { isoDate } from './dates'
 
 /**
- * A deliberately imperfect portfolio: the emergency fund overshoots, bonds are well under
- * target and alternatives are almost absent. A demo that scores 100 shows none of the UI that
+ * A deliberately imperfect portfolio: the emergency fund overshoots, monetary and bonds are well
+ * under target and alternatives are almost absent. A demo that scores 100 shows none of the UI that
  * matters — the gap badges, the excess-cash line, the "money to move" figure.
  */
 export const mockAllocationTargets: AllocationTargets = {
   monthlyEssentialExpenses: 1850,
   safetyNetMonths: 6,
-  bondsPct: 20,
+  monetaryPct: 10,
+  bondsPct: 10,
   realEstatePct: 30,
   equityPct: 30,
   cryptoPct: 10,
@@ -41,13 +42,23 @@ export const mockWealthPyramid: WealthPyramid = {
   tiers: [
     {
       // The life-insurance contract's euro fund; its unit-linked lines are equity.
-      tier: 'BONDS',
-      targetEur: 63840,
+      tier: 'MONETARY',
+      targetEur: 31920,
       valueEur: 30000,
       actualPercent: 9.4,
-      targetPercent: 20,
-      gapPercent: -10.6,
+      targetPercent: 10,
+      gapPercent: -0.6,
       accounts: [{ accountId: 5, name: 'Assurance vie', color: '#8b5cf6', valueEur: 30000 }],
+    },
+    {
+      // No bond fund in the demo portfolio: the tier reads empty and the observation fires.
+      tier: 'BONDS',
+      targetEur: 31920,
+      valueEur: 0,
+      actualPercent: 0,
+      targetPercent: 10,
+      gapPercent: -10,
+      accounts: [],
     },
     {
       tier: 'REAL_ESTATE',
@@ -90,9 +101,11 @@ export const mockWealthPyramid: WealthPyramid = {
     },
   ],
   // The demo portfolio is 41 % property in one line, so the concentration observation fires —
-  // which is the point of shipping it: the score alone says the allocation is fine.
+  // which is the point of shipping it: the score alone says the allocation is fine. The empty
+  // bonds tier fires too, now that the euro fund reads as monetary.
   alerts: [
     { code: 'SINGLE_ASSET_CONCENTRATION', label: 'Appartement Lyon', valueEur: 138000, percent: 40.39 },
+    { code: 'EMPTY_TIER', label: 'BONDS', valueEur: 0, percent: 0 },
   ],
   score: {
     global: 88,
@@ -565,14 +578,17 @@ export function mockProjection(
       const property = 138000
       const equity = 96400 + monthly * 12 * y * 1.2
       const crypto = 32800 * Math.pow(1.05, y)
-      const bonds = 30000 * Math.pow(1.03, y)
+      // The euro fund compounds at the monetary rate; no bond fund sits in the portfolio.
+      const monetary = 30000 * Math.pow(1.025, y)
+      const bonds = 0
       const cushion = 18200
-      const total = property + bonds + equity + crypto + cushion
+      const total = property + monetary + bonds + equity + crypto + cushion
       const share = (v: number) => Math.round((v / total) * 10000) / 100
       return {
         date: isoMonthEnd(y * 12),
         tiers: [
-          { tier: 'BONDS' as const, valueEur: bonds, percent: share(bonds), targetPercent: 20 },
+          { tier: 'MONETARY' as const, valueEur: monetary, percent: share(monetary), targetPercent: 10 },
+          { tier: 'BONDS' as const, valueEur: bonds, percent: share(bonds), targetPercent: 10 },
           { tier: 'REAL_ESTATE' as const, valueEur: property, percent: share(property), targetPercent: 30 },
           { tier: 'EQUITY' as const, valueEur: equity, percent: share(equity), targetPercent: 30 },
           { tier: 'CRYPTO' as const, valueEur: crypto, percent: share(crypto), targetPercent: 10 },
