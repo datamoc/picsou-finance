@@ -1,6 +1,6 @@
 # Crédit Agricole (Picsou Desktop)
 
-> Status: **backend and Desktop shell written, screen not written yet**; nothing here has run against the real bank.
+> Status: **backend, Desktop shell and screen written**; nothing here has run against the real bank.
 > Last updated: 2026-12-18. Design record: [ADR](../decisions/2026-12-18-desktop-only-connectors.md).
 
 ## Context
@@ -57,6 +57,12 @@ bank's answers) serve `/credit-agricole/*` on the loopback bridge and give the b
 - An amount is read only when its writing is unambiguous (`1234.56`, `1 234,56`, `-12,5`); `1.234` or
   `1,234.56` fail the read (`UPSTREAM_FORMAT_CHANGED`). The recon kept no values, so the real writing of `solde`
   is not known: the first real sync will show it.
+
+### The screen
+
+`frontend/src/components/sync/CreditAgricolePanel.tsx` is the generic session panel with the window actions
+only: there is no identifier or code field, and outside Picsou Desktop (no `webviewLoginSupported`) it offers
+nothing to sign in with. It appears in Add account, on the Connections page and in the sync-all dialog.
 
 ### Key files
 

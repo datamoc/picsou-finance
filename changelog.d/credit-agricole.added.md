@@ -1,0 +1,1 @@
+Crédit Agricole (Paris Île-de-France) can be connected in Picsou Desktop: sign in in a window on the bank's own site and Picsou reads the balances of your current account and PER. Other products are listed as not imported.
