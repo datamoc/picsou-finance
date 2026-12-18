@@ -74,6 +74,8 @@ pub struct Connectors {
     pub cic_logins: PendingLogins,
     /// Natixis logins waiting for their code (no credentials are kept).
     pub natixis_logins: PendingLogins,
+    /// Lucya sign-ins parked on the second-factor page (the session cookies, in memory only).
+    pub lucya_logins: lucya::PendingMfaLogins,
     /// Trade Republic's WebSocket endpoint and the login generations a disconnect bumps.
     pub trade_republic: trade_republic::Runtime,
     /// Native in-process sidecar implementations (dispatched when a bank URL is `native://...`).
@@ -101,6 +103,7 @@ impl Connectors {
             cmes_logins: PendingLogins::default(),
             cic_logins: PendingLogins::default(),
             natixis_logins: PendingLogins::default(),
+            lucya_logins: lucya::PendingMfaLogins::default(),
             trade_republic: trade_republic::Runtime::default(),
             native: NativeSidecars::from_config(config),
         })

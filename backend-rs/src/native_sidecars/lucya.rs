@@ -2,9 +2,13 @@
 //! and reads the contracts the home page lists, each with its value.
 //!
 //! The site is a server-rendered form login: the page hands out a `_csrf_token`, the form is
-//! posted with the session cookie, and a successful login lands on the home page. Nothing is kept
-//! once the contracts are read, the sign-in is never retried and the site's logout is never
-//! called. An account asked for a second factor or a captcha is refused with its own code.
+//! posted with the session cookie, and a successful login lands on the home page. When the account
+//! asks for a second factor, the sign-in parks on `/asv/espace-client/mfa/verifier`: the session
+//! cookies stay in the client, in memory only, until the authenticator code is posted to the
+//! verification form (`mfa_verification_code[code]` with its own `_token`). Nothing is kept once
+//! the contracts are read, the sign-in is never retried and the site's logout is never called. A
+//! captcha, or a second-factor page whose form this connector does not know, is refused with its
+//! own code.
 //!
 //! A refusal is logged with its step, a status and a size only: never the identifier, a token or
 //! anything a page says.
@@ -79,6 +83,14 @@ regex!(
     r#"(?is)<body\b[^>]*\bclass\s*=\s*"[^"]*\blayout-synthesis\b"#
 );
 regex!(CAPTCHA, r"(?i)g-recaptcha|grecaptcha|recaptcha/api");
+/// The second-factor page's verification form, named `mfa_verification_code` (Symfony).
+regex!(
+    MFA_FORM,
+    r#"(?is)<form\b[^>]*\bname\s*=\s*"mfa_verification_code""#
+);
+/// The verification form's fields, as the page names them.
+const MFA_CODE_FIELD: &str = "mfa_verification_code[code]";
+const MFA_TOKEN_FIELD: &str = "mfa_verification_code[_token]";
 regex!(
     CONTRACT,
     r#"(?is)<article\b[^>]*\bclass\s*=\s*"(?:[^"]*\s)?contract(?:\s[^"]*)?"[^>]*>(.*?)</article>"#
@@ -147,11 +159,12 @@ struct Page {
 async fn send(
     client: &reqwest::Client,
     base: &Url,
+    start: &str,
     step: &str,
     form: Option<&[(&str, &str)]>,
 ) -> Result<Page, NativeSidecarError> {
     let mut url = base
-        .join(LOGIN_PATH)
+        .join(start)
         .map_err(|_| unavailable(step, "the address is not a URL"))?;
     let mut method = if form.is_some() {
         Method::POST
@@ -198,8 +211,8 @@ async fn send(
         let body = read_capped_text(response, MAX_RESPONSE_BYTES)
             .await
             .map_err(|_| unavailable(step, "the page could not be read"))?;
-        // A refused password may be answered 401 or 422 with the form again.
-        if !status.is_success() && !LOGIN_FORM.is_match(&body) {
+        // A refused password or code may be answered 401 or 422 with the form again.
+        if !status.is_success() && !LOGIN_FORM.is_match(&body) && !MFA_FORM.is_match(&body) {
             let why = format!("answered {} ({} bytes)", status.as_u16(), body.len());
             return Err(changed(step, &why));
         }
@@ -221,12 +234,102 @@ fn csrf_token(page: &str) -> Option<String> {
         .filter(|token| !token.is_empty())
 }
 
-/// Signs in on the site at `base_url` and reads the contracts of the home page.
-pub async fn read_contracts(
+/// The verification form's own CSRF token, under its Symfony field name.
+fn mfa_token(page: &str) -> Option<String> {
+    INPUT
+        .find_iter(page)
+        .map(|input| input.as_str())
+        .find(|input| input.contains(&format!(r#"name="{MFA_TOKEN_FIELD}""#)))
+        .and_then(|input| VALUE.captures(input))
+        .map(|found| found[1].to_owned())
+        .filter(|token| !token.is_empty())
+}
+
+/// A sign-in parked on the site's second-factor page. The session cookies live in the client,
+/// in memory only: nothing is written down, and the caller drops the session once the contracts
+/// are read or the challenge expires.
+#[derive(Clone)]
+pub struct MfaSession {
+    client: reqwest::Client,
+    base: Url,
+    /// The path the verification form posts to; it carries no action attribute, so the page's own.
+    mfa_path: String,
+    /// The verification form's CSRF token.
+    token: String,
+}
+
+impl std::fmt::Debug for MfaSession {
+    /// Never the token: a refusal is logged with its step and size only.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MfaSession")
+            .field("mfa_path", &self.mfa_path)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a sign-in comes back to: the home page's contracts, or the second factor the site asks
+/// for, with the session to finish it.
+#[derive(Debug)]
+pub enum SignIn {
+    Contracts(Vec<Contract>),
+    MfaRequired(MfaSession),
+}
+
+/// What posting the authenticator code comes back to.
+#[derive(Debug)]
+pub enum CodeOutcome {
+    Contracts(Vec<Contract>),
+    /// The code was refused: the verification page came back, maybe with a fresh token, and the
+    /// same attempt can take another try.
+    Refused(MfaSession),
+}
+
+/// The verification form of a second-factor page, or None when the page asks a factor this
+/// connector does not drive.
+fn mfa_session(client: reqwest::Client, base: &Url, page: &Page) -> Option<MfaSession> {
+    if !MFA_FORM.is_match(&page.body) {
+        return None;
+    }
+    let token = mfa_token(&page.body)?;
+    if !page.body.contains(&format!(r#"name="{MFA_CODE_FIELD}""#)) {
+        return None;
+    }
+    Some(MfaSession {
+        client,
+        base: base.clone(),
+        mfa_path: page.path.clone(),
+        token,
+    })
+}
+
+/// The landing every step shares: the home page's contracts, the second-factor page, a captcha,
+/// the login form shown again, or an unknown page.
+fn landing(client: reqwest::Client, base: &Url, landed: Page, step: &str) -> Result<SignIn, NativeSidecarError> {
+    if landed.path.contains("/mfa") {
+        return mfa_session(client, base, &landed)
+            .map(SignIn::MfaRequired)
+            .ok_or_else(|| refused(StatusCode::NOT_IMPLEMENTED, "MFA_TYPE_UNSUPPORTED"));
+    }
+    if HOME.is_match(&landed.body) {
+        return parse_contracts(&landed.body).map(SignIn::Contracts);
+    }
+    if CAPTCHA.is_match(&landed.body) {
+        return Err(refused(StatusCode::FORBIDDEN, "CAPTCHA_BLOCKED"));
+    }
+    if LOGIN_FORM.is_match(&landed.body) {
+        return Err(refused(StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"));
+    }
+    let why = format!("an unknown page ({} bytes)", landed.body.len());
+    Err(changed(step, &why))
+}
+
+/// Signs in on the site at `base_url`: the home page's contracts, or the second-factor session
+/// to complete with the authenticator code.
+pub async fn sign_in(
     base_url: &str,
     identifier: &str,
     password: &str,
-) -> Result<Vec<Contract>, NativeSidecarError> {
+) -> Result<SignIn, NativeSidecarError> {
     let identifier = identifier.trim();
     if identifier.is_empty() || identifier.len() > 64 || password.is_empty() || password.len() > 200
     {
@@ -241,7 +344,7 @@ pub async fn read_contracts(
         &[("Accept-Language", "fr-FR,fr;q=0.9")],
     )?;
 
-    let login = send(&client, &base, "login page", None).await?;
+    let login = send(&client, &base, LOGIN_PATH, "login page", None).await?;
     let token = csrf_token(&login.body).ok_or_else(|| {
         let why = format!("no form token ({} bytes)", login.body.len());
         changed("login page", &why)
@@ -252,22 +355,36 @@ pub async fn read_contracts(
         ("password", password),
         ("submit", ""),
     ];
-    let landed = send(&client, &base, "sign-in", Some(&form)).await?;
+    let landed = send(&client, &base, LOGIN_PATH, "sign-in", Some(&form)).await?;
+    landing(client, &base, landed, "sign-in")
+}
 
-    if landed.path.contains("/mfa") {
-        return Err(refused(StatusCode::NOT_IMPLEMENTED, "MFA_TYPE_UNSUPPORTED"));
+/// Posts the authenticator code to a parked sign-in: the home page's contracts, the verification
+/// page again (the code was refused), or a refusal of its own.
+pub async fn submit_code(
+    session: &MfaSession,
+    code: &str,
+) -> Result<CodeOutcome, NativeSidecarError> {
+    let code = code.trim();
+    if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err(refused(StatusCode::BAD_REQUEST, "INVALID_DATA"));
     }
-    if HOME.is_match(&landed.body) {
-        return parse_contracts(&landed.body);
+    let form = [
+        (MFA_TOKEN_FIELD, session.token.as_str()),
+        (MFA_CODE_FIELD, code),
+    ];
+    let landed = send(
+        &session.client,
+        &session.base,
+        &session.mfa_path,
+        "code",
+        Some(&form),
+    )
+    .await?;
+    match landing(session.client.clone(), &session.base, landed, "code")? {
+        SignIn::Contracts(contracts) => Ok(CodeOutcome::Contracts(contracts)),
+        SignIn::MfaRequired(session) => Ok(CodeOutcome::Refused(session)),
     }
-    if CAPTCHA.is_match(&landed.body) {
-        return Err(refused(StatusCode::FORBIDDEN, "CAPTCHA_BLOCKED"));
-    }
-    if LOGIN_FORM.is_match(&landed.body) {
-        return Err(refused(StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"));
-    }
-    let why = format!("an unknown page ({} bytes)", landed.body.len());
-    Err(changed("sign-in", &why))
 }
 
 fn text(fragment: &str) -> String {
@@ -428,7 +545,7 @@ mod tests {
         server
     }
 
-    async fn land_on(landing: &str, page: &str) -> (MockServer, Result<Vec<Contract>, String>) {
+    async fn land_on(landing: &str, page: &str) -> (MockServer, Result<SignIn, String>) {
         let server = site(ResponseTemplate::new(302).insert_header("location", landing)).await;
         Mock::given(method("GET"))
             .and(path(landing))
@@ -436,17 +553,33 @@ mod tests {
             .with_priority(1)
             .mount(&server)
             .await;
-        let read = read_contracts(&server.uri(), " ab12 ", "pw")
+        let read = sign_in(&server.uri(), " ab12 ", "pw")
             .await
             .map_err(|refused| refused.detail);
         (server, read)
     }
 
+    /// The second-factor page's verification form, as the site renders it.
+    fn mfa_page(token: &str) -> String {
+        format!(
+            r#"<body><h1>Vérification en deux étapes</h1>
+            <form name="mfa_verification_code" method="post">
+                <input type="text" id="mfa_verification_code_code" name="mfa_verification_code[code]" maxlength="6"/>
+                <input type="hidden" id="mfa_verification_code__token" name="mfa_verification_code[_token]" value="{token}"/>
+                <button type="submit">Vérifier</button>
+            </form></body>"#
+        )
+    }
+
+    const MFA_PATH: &str = "/asv/espace-client/mfa/verifier";
+
     #[tokio::test]
     async fn a_sign_in_reads_every_contract_of_the_home_page() {
         let (server, read) = land_on("/asv/espace-client/", &two_contracts("1 334,50 €")).await;
 
-        let contracts = read.expect("contracts");
+        let SignIn::Contracts(contracts) = read.expect("contracts") else {
+            panic!("the home page reads contracts, not a second factor");
+        };
 
         assert_eq!(
             contracts[0],
@@ -491,11 +624,115 @@ mod tests {
         }
     }
 
+    /// A site whose sign-in parks on the second-factor page, then reads the code.
+    async fn mfa_site(code_answer: ResponseTemplate) -> MockServer {
+        let server = site(ResponseTemplate::new(302).insert_header("location", MFA_PATH)).await;
+        Mock::given(method("GET"))
+            .and(path(MFA_PATH))
+            .respond_with(ResponseTemplate::new(200).set_body_string(mfa_page("token.mfa-1")))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(MFA_PATH))
+            .and(body_string_contains("mfa_verification_code"))
+            .and(body_string_contains("token.mfa-1"))
+            .respond_with(code_answer)
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn a_second_factor_parks_the_sign_in_until_the_code() {
+        let server = mfa_site(ResponseTemplate::new(302).insert_header("location", "/asv/espace-client/")).await;
+        Mock::given(method("GET"))
+            .and(path("/asv/espace-client/"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(two_contracts("1 334,50 €")))
+            .mount(&server)
+            .await;
+
+        let SignIn::MfaRequired(session) = sign_in(&server.uri(), "ab12", "pw")
+            .await
+            .expect("the second factor parks the sign-in")
+        else {
+            panic!("the mfa page parks the sign-in, it does not read contracts");
+        };
+        let CodeOutcome::Contracts(contracts) = submit_code(&session, "123456").await.expect("code") else {
+            panic!("the accepted code reads the contracts");
+        };
+
+        assert_eq!(contracts.len(), 2);
+        let requests = server.received_requests().await.unwrap();
+        let posted = requests
+            .iter()
+            .find(|r| r.method == "POST" && r.url.path() == MFA_PATH)
+            .expect("the code was posted");
+        let body = String::from_utf8_lossy(&posted.body);
+        assert!(body.contains("123456"), "the code is posted: {body}");
+        assert!(
+            requests.iter().all(|r| !r.url.path().contains("logout")),
+            "the site's logout is never called"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_code_comes_back_with_a_fresh_token() {
+        let server = mfa_site(ResponseTemplate::new(200).set_body_string(mfa_page("token.mfa-2"))).await;
+        // The retry posts the fresh token and lands on the home page.
+        Mock::given(method("POST"))
+            .and(path(MFA_PATH))
+            .and(body_string_contains("token.mfa-2"))
+            .respond_with(ResponseTemplate::new(302).insert_header("location", "/asv/espace-client/"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/asv/espace-client/"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(two_contracts("1 334,50 €")))
+            .mount(&server)
+            .await;
+
+        let SignIn::MfaRequired(session) = sign_in(&server.uri(), "ab12", "pw")
+            .await
+            .expect("parked")
+        else {
+            panic!("parked");
+        };
+        let CodeOutcome::Refused(retry) = submit_code(&session, "000000").await.expect("refused code") else {
+            panic!("a refused code comes back with its form");
+        };
+        let CodeOutcome::Contracts(contracts) = submit_code(&retry, "123456").await.expect("retry") else {
+            panic!("the retry reads the contracts");
+        };
+        assert_eq!(contracts.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_malformed_code_is_refused_without_a_request() {
+        let server = mfa_site(ResponseTemplate::new(302).insert_header("location", "/asv/espace-client/")).await;
+        let SignIn::MfaRequired(session) = sign_in(&server.uri(), "ab12", "pw")
+            .await
+            .expect("parked")
+        else {
+            panic!("parked");
+        };
+        let before = server.received_requests().await.unwrap().len();
+
+        for bad in ["", "12345", "1234567", "abcdef", "12 456"] {
+            let refused = submit_code(&session, bad).await.expect_err("malformed");
+            assert_eq!(refused.detail, "INVALID_DATA", "{bad:?}");
+        }
+        assert_eq!(
+            server.received_requests().await.unwrap().len(),
+            before,
+            "a malformed code never reaches the site"
+        );
+    }
+
     #[tokio::test]
     async fn the_form_shown_again_is_a_refused_password() {
         let server = site(ResponseTemplate::new(200).set_body_string(LOGIN)).await;
 
-        let read = read_contracts(&server.uri(), "ab12", "pw").await;
+        let read = sign_in(&server.uri(), "ab12", "pw").await;
 
         assert_eq!(read.expect_err("refused").detail, "INVALID_CREDENTIALS");
     }
@@ -506,7 +743,7 @@ mod tests {
             ResponseTemplate::new(307).insert_header("location", "https://elsewhere.example/");
         let server = site(away).await;
 
-        let read = read_contracts(&server.uri(), "ab12", "pw").await;
+        let read = sign_in(&server.uri(), "ab12", "pw").await;
 
         assert_eq!(read.expect_err("refused").detail, "UPSTREAM_FORMAT_CHANGED");
         assert_eq!(server.received_requests().await.unwrap().len(), 2);

@@ -89,6 +89,7 @@ pub mod policies {
         LOUVE_AUTH = "louveAuthBuckets": [10 / 15];
         SOFIDY_AUTH = "sofidyAuthBuckets": [5 / 15];
         LUCYA_AUTH = "lucyaAuthBuckets": [5 / 15];
+        LUCYA_COMPLETE = "lucyaCompleteBuckets": [10 / 15];
         PREMIERE_BRIQUE_AUTH = "premiereBriqueAuthBuckets": [3 / 15];
         GEOCODE = "geocodeBuckets": [60 / 1];
         FORTUNEO_AUTH = "fortuneoAuthBuckets": [5 / 15];

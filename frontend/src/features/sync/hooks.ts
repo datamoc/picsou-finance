@@ -190,6 +190,15 @@ export function useLucyaRefresh() {
   })
 }
 
+export function useLucyaCompleteMfa() {
+  return useInvalidatingMutation({
+    mutationFn: ({ processId, code }: { processId: string; code: string }) =>
+      lucyaApi.completeMfa(processId, code),
+    invalidates: [...ACCOUNT_VIEWS],
+    gcTime: 0,
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Trade Republic
 // ---------------------------------------------------------------------------

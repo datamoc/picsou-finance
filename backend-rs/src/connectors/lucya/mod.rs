@@ -1,11 +1,15 @@
 //! Lucya (app.lucya.com), life insurance and PER: one call signs in, reads the contracts and
 //! writes one account per contract. Nothing about the sign-in is stored, neither a session nor the
-//! password, so there is no scheduled sync: refreshing means signing in again.
+//! password, so there is no scheduled sync: refreshing means signing in again. When the account
+//! asks for the authenticator code, the sign-in waits in memory only — the session cookies, never
+//! written down — until `/api/lucya/refresh/mfa` posts it or the attempt expires.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use axum::Json as AxumJson;
 use axum::extract::State;
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +26,7 @@ use crate::http::rate_limit::policies;
 use crate::ledger::accounts;
 use crate::ledger::members;
 use crate::ledger::model::AccountType;
-use crate::native_sidecars::lucya::{self, Contract};
+use crate::native_sidecars::lucya::{self, CodeOutcome, Contract, MfaSession, SignIn};
 use crate::routes::Routes;
 
 const PROVIDER: &str = "Lucya";
@@ -31,9 +35,54 @@ const ACCOUNT_COLOR: &str = "#0f766e";
 /// The width of `account.name`.
 const ACCOUNT_NAME_MAX: usize = 100;
 const AUTH_RATE_LIMITED: &str = "Too many Lucya sign-in attempts. Please wait before trying again.";
+/// A parked sign-in waits ten minutes for its code, as the Natixis attempts do.
+const PENDING_ATTEMPT_SECONDS: i64 = 600;
 
 pub fn register(routes: &mut Routes) {
     routes.post("/api/lucya/refresh", refresh);
+    routes.post("/api/lucya/refresh/mfa", complete);
+}
+
+/// A sign-in parked on the second-factor page, held in memory only: the session cookies live in
+/// the client, and the attempt belongs to one member until it expires.
+#[derive(Clone)]
+struct PendingMfa {
+    session: MfaSession,
+    member_id: i64,
+    expires_at: DateTime<Utc>,
+}
+
+/// The parked sign-ins, keyed by the process id the first call handed out.
+#[derive(Default)]
+pub struct PendingMfaLogins {
+    inner: Mutex<HashMap<String, PendingMfa>>,
+}
+
+impl PendingMfaLogins {
+    fn inner(&self) -> std::sync::MutexGuard<'_, HashMap<String, PendingMfa>> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn evict_expired(&self, now: DateTime<Utc>) -> usize {
+        let mut inner = self.inner();
+        let before = inner.len();
+        inner.retain(|_, p| p.expires_at > now);
+        before - inner.len()
+    }
+
+    pub fn put(&self, process_id: String, pending: PendingMfa) {
+        self.inner().insert(process_id, pending);
+    }
+
+    pub fn get(&self, process_id: &str) -> Option<PendingMfa> {
+        self.inner().get(process_id).cloned()
+    }
+
+    pub fn remove(&self, process_id: &str) {
+        self.inner().remove(process_id);
+    }
 }
 
 #[derive(Deserialize)]
@@ -53,7 +102,29 @@ impl Validate for RefreshRequest {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RefreshResponse {
-    contract_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    contract_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    process_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mfa_required: Option<bool>,
+}
+
+impl RefreshResponse {
+    fn contracts(count: usize) -> Self {
+        Self {
+            contract_count: Some(count),
+            process_id: None,
+            mfa_required: None,
+        }
+    }
+}
+
+fn refused(error: crate::native_sidecars::NativeSidecarError) -> AppError {
+    AppError::from(SyncError::with_code(
+        error.detail,
+        "Could not read the Lucya contracts",
+    ))
 }
 
 async fn refresh(
@@ -64,18 +135,96 @@ async fn refresh(
 ) -> AppResult<AxumJson<RefreshResponse>> {
     consume(&state, &policies::LUCYA_AUTH, &ip, AUTH_RATE_LIMITED)?;
     let base = lucya::base_url(state.config.native_sidecar_url("lucya"));
-    let contracts = lucya::read_contracts(base, &req.identifier, &req.password)
+    match lucya::sign_in(base, &req.identifier, &req.password)
         .await
-        .map_err(|refused| {
+        .map_err(refused)?
+    {
+        SignIn::Contracts(contracts) => {
+            import(&state, auth.member_id, &contracts).await?;
+            Ok(AxumJson(RefreshResponse::contracts(contracts.len())))
+        }
+        SignIn::MfaRequired(session) => {
+            let now = state.clock.now();
+            let logins = &state.connectors.lucya_logins;
+            logins.evict_expired(now);
+            let process_id = uuid::Uuid::new_v4().to_string();
+            logins.put(
+                process_id.clone(),
+                PendingMfa {
+                    session,
+                    member_id: auth.member_id,
+                    expires_at: now + chrono::Duration::seconds(PENDING_ATTEMPT_SECONDS),
+                },
+            );
+            Ok(AxumJson(RefreshResponse {
+                contract_count: None,
+                process_id: Some(process_id),
+                mfa_required: Some(true),
+            }))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompleteRequest {
+    #[serde(default)]
+    process_id: String,
+    #[serde(default)]
+    code: String,
+}
+
+/// The reader itself refuses an unknown attempt or a malformed code (INVALID_DATA).
+impl Validate for CompleteRequest {
+    fn validate(&self, _errors: &mut Errors) {}
+}
+
+/// Posts the authenticator code to a parked sign-in. A refused code keeps the attempt alive with
+/// the fresh token the page came back with; anything terminal drops it.
+async fn complete(
+    State(state): State<AppState>,
+    auth: Auth,
+    ip: ClientIp,
+    Json(req): Json<CompleteRequest>,
+) -> AppResult<AxumJson<RefreshResponse>> {
+    consume(&state, &policies::LUCYA_COMPLETE, &ip, AUTH_RATE_LIMITED)?;
+    let logins = &state.connectors.lucya_logins;
+    let pending = logins
+        .get(&req.process_id)
+        .filter(|p| p.member_id == auth.member_id && p.expires_at > state.clock.now())
+        .ok_or_else(|| {
             AppError::from(SyncError::with_code(
-                refused.detail,
-                "Could not read the Lucya contracts",
+                "AUTH_ATTEMPT_EXPIRED",
+                "This Lucya sign-in expired; start again from the identifier and password",
             ))
         })?;
-    import(&state, auth.member_id, &contracts).await?;
-    Ok(AxumJson(RefreshResponse {
-        contract_count: contracts.len(),
-    }))
+    match lucya::submit_code(&pending.session, &req.code).await {
+        Ok(CodeOutcome::Contracts(contracts)) => {
+            logins.remove(&req.process_id);
+            import(&state, auth.member_id, &contracts).await?;
+            Ok(AxumJson(RefreshResponse::contracts(contracts.len())))
+        }
+        Ok(CodeOutcome::Refused(session)) => {
+            // The page came back, maybe with a fresh token: the same attempt takes another try,
+            // within its original expiry.
+            logins.put(
+                req.process_id.clone(),
+                PendingMfa {
+                    session,
+                    member_id: auth.member_id,
+                    expires_at: pending.expires_at,
+                },
+            );
+            Err(AppError::from(SyncError::with_code(
+                "INVALID_OTP",
+                "Lucya refused that code; type the one your authenticator app shows now",
+            )))
+        }
+        Err(error) => {
+            logins.remove(&req.process_id);
+            Err(refused(error))
+        }
+    }
 }
 
 /// A contract as it is about to be written.

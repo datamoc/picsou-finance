@@ -573,12 +573,27 @@ export const natixisApi = {
 
 // --- Lucya (life insurance and PER): nothing is stored, signing in is the refresh ---
 
+/** One call answers either the contracts read or the second factor the site asks for. */
+export interface LucyaRefreshResult {
+  contractCount?: number
+  processId?: string
+  mfaRequired?: boolean
+}
+
 export const lucyaApi = {
   refresh: (identifier: string, password: string) =>
     api
-      .post<{ contractCount: number }>(
+      .post<LucyaRefreshResult>(
         '/lucya/refresh',
         { identifier, password },
+        { skipGlobalErrorRedirect: true },
+      )
+      .then(r => r.data),
+  completeMfa: (processId: string, code: string) =>
+    api
+      .post<LucyaRefreshResult>(
+        '/lucya/refresh/mfa',
+        { processId, code },
         { skipGlobalErrorRedirect: true },
       )
       .then(r => r.data),

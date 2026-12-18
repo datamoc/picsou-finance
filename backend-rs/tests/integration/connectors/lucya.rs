@@ -181,3 +181,137 @@ async fn a_refusal_writes_nothing() {
         assert_eq!(count(&app, "SELECT count(*) FROM account").await, 0);
     }
 }
+
+/// The second-factor page's verification form, as the site renders it.
+fn mfa_page(token: &str) -> String {
+    format!(
+        r#"<body><h1>Vérification en deux étapes</h1>
+        <form name="mfa_verification_code" method="post">
+            <input type="text" id="mfa_verification_code_code" name="mfa_verification_code[code]" maxlength="6"/>
+            <input type="hidden" id="mfa_verification_code__token" name="mfa_verification_code[_token]" value="{token}"/>
+            <button type="submit">Vérifier</button>
+        </form></body>"#
+    )
+}
+
+const MFA_PATH: &str = "/asv/espace-client/mfa/verifier";
+
+/// A site whose sign-in parks on the second-factor page. `code_answer` is what posting the code
+/// gets; the home page behind it lists `contracts`.
+async fn serve_mfa(site: &MockServer, code_answer: ResponseTemplate, contracts: &[(String, u32)]) {
+    site.reset().await;
+    Mock::given(method("GET"))
+        .and(path(LOGIN_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_string(LOGIN))
+        .mount(site)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(LOGIN_PATH))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", MFA_PATH))
+        .mount(site)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(MFA_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_string(mfa_page("token.mfa-1")))
+        .mount(site)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(MFA_PATH))
+        .respond_with(code_answer)
+        .mount(site)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(HOME_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_string(home(contracts)))
+        .mount(site)
+        .await;
+}
+
+async fn setup_mfa(code_answer: ResponseTemplate, contracts: &[(String, u32)]) -> (MockServer, TestApp, Client, i64) {
+    let site = MockServer::start().await;
+    serve_mfa(&site, code_answer, contracts).await;
+    let app = app_with_sidecar(URL, &site).await;
+    let (client, member_id) = admin(&app).await;
+    (site, app, client, member_id)
+}
+
+async fn complete(client: &Client, process_id: &str, code: &str) -> Response {
+    client
+        .post("/api/lucya/refresh/mfa")
+        .json(&json!({ "processId": process_id, "code": code }))
+        .send()
+        .await
+}
+
+#[tokio::test]
+async fn a_second_factor_completes_the_sign_in() {
+    let contracts = vec![life(1000), retirement(250)];
+    let (_site, app, client, member_id) = setup_mfa(
+        ResponseTemplate::new(302).insert_header("location", HOME_PATH),
+        &contracts,
+    )
+    .await;
+
+    let parked = refresh(&client).await;
+    assert_eq!(parked.status, 200, "{}", parked.text());
+    assert_eq!(parked.json()["mfaRequired"], true);
+    let process_id = parked.json()["processId"].as_str().expect("a process id").to_owned();
+    assert_eq!(count(&app, "SELECT count(*) FROM account").await, 0);
+
+    let done = complete(&client, &process_id, "123456").await;
+    assert_eq!(done.status, 200, "{}", done.text());
+    assert_eq!(done.json()["contractCount"], 2);
+    assert_eq!(
+        live(&app, member_id).await,
+        vec![
+            row("lucya_101", "ASSURANCE_VIE", "1000"),
+            row("lucya_102", "PER", "250"),
+        ]
+    );
+
+    // The attempt is spent: the same process id cannot be replayed.
+    let replay = complete(&client, &process_id, "123456").await;
+    assert_eq!(replay.status, 422, "{}", replay.text());
+    assert_eq!(replay.json()["code"], "AUTH_ATTEMPT_EXPIRED");
+}
+
+#[tokio::test]
+async fn a_refused_code_keeps_the_attempt_with_its_fresh_token() {
+    let contracts = vec![life(1000)];
+    let (site, app, client, member_id) = setup_mfa(
+        ResponseTemplate::new(200).set_body_string(mfa_page("token.mfa-2")),
+        &contracts,
+    )
+    .await;
+    // The retry, with the fresh token, lands on the home page.
+    Mock::given(method("POST"))
+        .and(path(MFA_PATH))
+        .and(wiremock::matchers::body_string_contains("token.mfa-2"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", HOME_PATH))
+        .mount(&site)
+        .await;
+
+    let parked = refresh(&client).await;
+    let process_id = parked.json()["processId"].as_str().expect("a process id").to_owned();
+
+    let refused = complete(&client, &process_id, "000000").await;
+    assert_eq!(refused.status, 422, "{}", refused.text());
+    assert_eq!(refused.json()["code"], "INVALID_OTP");
+    assert_eq!(count(&app, "SELECT count(*) FROM account").await, 0);
+
+    let done = complete(&client, &process_id, "123456").await;
+    assert_eq!(done.status, 200, "{}", done.text());
+    assert_eq!(done.json()["contractCount"], 1);
+    assert_eq!(live(&app, member_id).await, vec![row("lucya_101", "ASSURANCE_VIE", "1000")]);
+}
+
+#[tokio::test]
+async fn an_unknown_attempt_is_refused() {
+    let (_site, app, client, _) = setup(home(&[life(1000)])).await;
+
+    let response = complete(&client, "no-such-process", "123456").await;
+
+    assert_eq!(response.status, 422, "{}", response.text());
+    assert_eq!(response.json()["code"], "AUTH_ATTEMPT_EXPIRED");
+    assert_eq!(count(&app, "SELECT count(*) FROM account").await, 0);
+}
