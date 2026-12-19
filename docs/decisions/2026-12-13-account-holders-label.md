@@ -1,7 +1,7 @@
 # ADR: Account holders are a label, apart from ownership shares and sharing
 
 > Date: 2026-12-13
-> Status: ✅ Active
+> Status: ❌ Superseded by [Holders and sharing decide what a profile sees](2026-12-19-holders-grant-read.md)
 
 ## Context
 

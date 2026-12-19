@@ -1,0 +1,1 @@
+- A profile now shows the accounts in its name and those shared with the family; an account only in other names leaves its owner's totals unless shared. A bank account two members connected counts once.

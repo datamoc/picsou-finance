@@ -22,6 +22,13 @@ use crate::routes::Routes;
 pub const ACCOUNT: &str = "ACCOUNT";
 pub const GOAL: &str = "GOAL";
 
+/// Whether the account `a` is shared under its owner's account settings row `s`. MANUAL also
+/// permits an explicitly shared hidden account; matching the owner keeps stale ids out.
+pub(crate) const SHARED_ACCOUNT: &str = "s.resource_type = 'ACCOUNT' AND ( \
+    (s.sharing_level = 'ALL' AND a.hidden = false) OR \
+    (s.sharing_level = 'MANUAL' AND EXISTS (SELECT 1 FROM shared_resource r \
+     WHERE r.owner_member_id = a.member_id AND r.resource_type = 'ACCOUNT' AND r.resource_id = a.id)))";
+
 pub fn register(routes: &mut Routes) {
     routes
         .get("/api/family/sharing", get_settings)

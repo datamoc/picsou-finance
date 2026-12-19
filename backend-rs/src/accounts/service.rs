@@ -894,7 +894,7 @@ pub async fn set_display_order(
         ));
     }
     let prefs = prefs_by_account(&mut tx.as_handle(), auth.member_id).await?;
-    let shares = access::shares_for(&mut tx, &readable, auth.member_id).await?;
+    let shares = access::shares_for(&mut tx.as_handle(), &readable, auth.member_id).await?;
     for (position, account) in readable.iter().enumerate() {
         let position = i32::try_from(position).map_err(AppError::internal)?;
         display_prefs::upsert(

@@ -289,7 +289,7 @@
   "accounts": {
     "holders": {
       "title": "Titulaires",
-      "hint": "Au nom de qui est ce compte. C’est une simple mention : elle ne change ni les totaux ni les accès. Sans choix, le compte est à votre nom.",
+      "hint": "Au nom de qui est ce compte. Chaque titulaire voit le compte et le compte en entier dans ses totaux ; seul son propriétaire peut le modifier. Sans choix, le compte est à votre nom.",
       "all": "Tous",
       "saveError": "Impossible d’enregistrer les titulaires."
     },
@@ -4426,7 +4426,7 @@
       "goalsTitle": "Vos objectifs",
       "accountsShareLabel": "Partage de vos comptes",
       "goalsShareLabel": "Partage de vos objectifs",
-      "accountsNone": "Vous seul voyez vos comptes.",
+      "accountsNone": "Les autres membres ne voient que les comptes dont ils sont titulaires.",
       "accountsAll": "Les autres membres voient tous vos comptes, y compris ceux que vous ajouterez, sauf les comptes masqués.",
       "accountsManual": "Les autres membres voient les comptes cochés ci-dessous.",
       "goalsNone": "Vous seul voyez vos objectifs.",

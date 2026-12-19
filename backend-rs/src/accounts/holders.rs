@@ -1,5 +1,6 @@
-//! Whose name an account is in. A label shown and filtered on: it grants no access (nothing in
-//! `ledger::access` reads it) and weighs no total (that is `account_ownership`).
+//! Whose name an account is in. A holder reads the account and, without ownership rows, counts
+//! it in full (`ledger::access`); only the owner writes it. Splitting a total is
+//! `account_ownership`.
 
 use std::collections::{HashMap, HashSet};
 

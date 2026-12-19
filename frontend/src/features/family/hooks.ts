@@ -89,7 +89,13 @@ export function useUpdateSharingSettings() {
   return useInvalidatingMutation({
     mutationFn: (data: { resourceType: string; sharingLevel: string; sharedResourceIds?: number[] }) =>
       familyApi.updateSharingSettings(data),
-    invalidates: (_, variables) => [['family', 'sharing', variables.resourceType], ['family', 'dashboard']],
+    // Account sharing also decides what each profile lists and totals.
+    invalidates: (_, variables) => [
+      ['family', 'sharing', variables.resourceType],
+      ['family', 'dashboard'],
+      ['accounts'],
+      ['dashboard'],
+    ],
     awaitRefresh: true,
   })
 }

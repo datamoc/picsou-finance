@@ -29,13 +29,15 @@ async fn share_for_no_rows_owner_holds_everything_and_a_stranger_nothing() {
     let house = account_of(&app, alice, AccountType::RealEstate, "400000").await;
 
     assert_eq!(
-        access::share_for(&app.state.db, &house, alice)
+        access::share_for(&mut app.state.db.pool_handle(), &house, alice)
             .await
             .unwrap(),
         d("100")
     );
     assert_eq!(
-        access::share_for(&app.state.db, &house, bob).await.unwrap(),
+        access::share_for(&mut app.state.db.pool_handle(), &house, bob)
+            .await
+            .unwrap(),
         d("0")
     );
 }
@@ -51,19 +53,21 @@ async fn share_for_explicit_split_returns_each_holders_share_and_omitted_members
     share(&app, house.id, bob, "30").await;
 
     assert_eq!(
-        access::share_for(&app.state.db, &house, alice)
+        access::share_for(&mut app.state.db.pool_handle(), &house, alice)
             .await
             .unwrap(),
         d("40")
     );
     assert_eq!(
-        access::share_for(&app.state.db, &house, bob).await.unwrap(),
+        access::share_for(&mut app.state.db.pool_handle(), &house, bob)
+            .await
+            .unwrap(),
         d("30")
     );
     // The 30% held outside Picsou is nobody's, and an explicit split omitting a member gives
     // them nothing.
     assert_eq!(
-        access::share_for(&app.state.db, &house, carol)
+        access::share_for(&mut app.state.db.pool_handle(), &house, carol)
             .await
             .unwrap(),
         d("0")
@@ -190,9 +194,13 @@ async fn shares_for_resolves_a_whole_set() {
     share(&app, split.id, alice, "70").await;
     share(&app, split.id, bob, "30").await;
 
-    let shares = access::shares_for(&app.state.db, &[split.clone(), whole.clone()], bob)
-        .await
-        .unwrap();
+    let shares = access::shares_for(
+        &mut app.state.db.pool_handle(),
+        &[split.clone(), whole.clone()],
+        bob,
+    )
+    .await
+    .unwrap();
     assert_eq!(shares[&split.id], d("30"));
     assert_eq!(shares[&whole.id], d("100"));
 }

@@ -276,7 +276,7 @@
   "accounts": {
     "holders": {
       "title": "Titulares",
-      "hint": "A nombre de quién está esta cuenta. Es solo una indicación: no cambia los totales ni los accesos. Sin selección, la cuenta está a tu nombre.",
+      "hint": "A nombre de quién está esta cuenta. Cada titular ve la cuenta y la suma entera; solo su propietario puede modificarla. Sin selección, la cuenta está a tu nombre.",
       "all": "Todos",
       "saveError": "No se han podido guardar los titulares."
     },
@@ -3912,7 +3912,7 @@
       "goalsTitle": "Tus objetivos",
       "accountsShareLabel": "Compartir tus cuentas",
       "goalsShareLabel": "Compartir tus objetivos",
-      "accountsNone": "Solo tú ves tus cuentas.",
+      "accountsNone": "Los demás miembros solo ven las cuentas de las que son titulares.",
       "accountsAll": "Los demás miembros ven todas tus cuentas, incluidas las que añadas más adelante, salvo las cuentas ocultas.",
       "accountsManual": "Los demás miembros ven las cuentas marcadas abajo.",
       "goalsNone": "Solo tú ves tus objetivos.",

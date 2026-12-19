@@ -276,7 +276,7 @@
   "accounts": {
     "holders": {
       "title": "Kontoinhaber",
-      "hint": "Auf wessen Namen dieses Konto läuft. Nur eine Angabe: Sie ändert weder Summen noch Zugriffe. Ohne Auswahl läuft das Konto auf Ihren Namen.",
+      "hint": "Auf wessen Namen dieses Konto läuft. Jeder Inhaber sieht das Konto und zählt es voll; ändern kann es nur, wer es verwaltet. Ohne Auswahl läuft das Konto auf Ihren Namen.",
       "all": "Alle",
       "saveError": "Die Kontoinhaber konnten nicht gespeichert werden."
     },
@@ -3912,7 +3912,7 @@
       "goalsTitle": "Deine Ziele",
       "accountsShareLabel": "Teilen deiner Konten",
       "goalsShareLabel": "Teilen deiner Ziele",
-      "accountsNone": "Nur du siehst deine Konten.",
+      "accountsNone": "Andere Mitglieder sehen nur die Konten, deren Inhaber sie sind.",
       "accountsAll": "Die anderen Mitglieder sehen alle deine Konten, auch die, die du später hinzufügst, außer ausgeblendeten Konten.",
       "accountsManual": "Die anderen Mitglieder sehen die unten angehakten Konten.",
       "goalsNone": "Nur du siehst deine Ziele.",

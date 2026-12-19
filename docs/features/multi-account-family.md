@@ -50,6 +50,9 @@ It is deliberately **not** called on the `mfaRequired` branch — no session exi
 
 ### Sharing system
 
+Account sharing reaches both the Family page and each member's own lists and totals: see
+[account holders](./account-holders.md#what-a-profile-sees).
+
 The family dashboard reads both sharing levels at once for a single other
 member and skips private resources. For several owners it fetches shared
 accounts and goals in two queries.

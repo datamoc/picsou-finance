@@ -7,7 +7,7 @@ use axum::extract::State;
 use rust_decimal::Decimal;
 use serde::Serialize;
 
-use super::sharing::{self, ACCOUNT, GOAL, SharingLevel};
+use super::sharing::{self, ACCOUNT, GOAL, SHARED_ACCOUNT, SharingLevel};
 use crate::AppState;
 use crate::auth::Auth;
 use crate::db::{self, DbFromRow, DbHandle};
@@ -131,12 +131,12 @@ async fn shared_accounts(conn: &mut DbHandle<'_>, owners: &[i64]) -> sqlx::Resul
     db::query_as(&format!(
         "SELECT {ACCOUNT_COLUMNS} FROM account a \
          JOIN sharing_settings s ON s.member_id = a.member_id AND s.resource_type = 'ACCOUNT' \
-         WHERE a.member_id = ANY($1) AND a.deleted_at IS NULL AND ( \
-           (s.sharing_level = 'ALL' AND a.hidden = false) OR \
-           (s.sharing_level = 'MANUAL' AND EXISTS (SELECT 1 FROM shared_resource r \
-            WHERE r.owner_member_id = a.member_id AND r.resource_type = 'ACCOUNT' AND r.resource_id = a.id))) \
+         WHERE a.member_id = ANY($1) AND a.deleted_at IS NULL AND {SHARED_ACCOUNT} \
          ORDER BY a.created_at, a.id"
-    )).bind(owners).fetch_all(conn).await
+    ))
+    .bind(owners)
+    .fetch_all(conn)
+    .await
 }
 
 async fn shared_goals(conn: &mut DbHandle<'_>, owners: &[i64]) -> sqlx::Result<Vec<GoalRow>> {
@@ -285,7 +285,7 @@ pub async fn dashboard(
             shared_goals(&mut conn, &owners).await?,
         ),
     };
-    let shares = access::shares_by(&mut conn, &accounts, |a| a.member_id).await?;
+    let shares = access::owner_shares(&mut conn, &accounts).await?;
     let balances = signed_live_balances(&mut conn, prices, &accounts, today).await?;
     let mut by_owner: HashMap<i64, Vec<Account>> = HashMap::new();
     for account in accounts {

@@ -151,14 +151,17 @@ pub async fn get_dashboard(
     let today = state.clock.today();
     let prices = &*state.ledger.prices;
     let mut conn = state.db.pool_handle();
-    let mut visible = access::readable_accounts(&mut conn, member_id).await?;
+    let rows = access::readable_rows(&mut conn, member_id).await?;
+    // A goal may link the copy of an account that the totals leave out.
+    let mut visible = rows.clone();
+    access::drop_other_members_copies(&mut visible);
     super::scale::fix_accounts(&mut visible);
     visible.retain(|a| !a.hidden);
     let shares = access::shares_for(&mut conn, &visible, member_id).await?;
     let batch = valuation::ValuationBatch::load(&mut conn, &visible).await?;
     valuation::prefetch_batch(prices, &visible, &batch, today).await;
     // Goals belong to the household: they keep every account under any holder's view.
-    let visible_ids: HashSet<i64> = visible.iter().map(|a| a.id).collect();
+    let visible_ids: HashSet<i64> = rows.iter().filter(|a| !a.hidden).map(|a| a.id).collect();
     if let Some(holder) = holder {
         super::holders::retain_held(&mut conn, &mut visible, holder).await?;
     }

@@ -66,7 +66,7 @@ PUT /accounts/{id}/ownership
 | Choice | Why | Rejected alternative |
 |---|---|---|
 | Weight on read | A share is a statement about now; weighting at write time would rewrite history whenever a split changes | Store the member's part in `balance_snapshot` |
-| One resolver class | Co-ownership is the only place one member reads another's row — worth a single audited choke point | Ad-hoc ownership queries per service |
+| One resolver class | Every cross-member read (share, holder name, family sharing) goes through it — worth a single audited choke point | Ad-hoc ownership queries per service |
 | Sum ≤ 100, not = 100 | Models indivision with someone who does not use Picsou | Force 100 and give the rest to the owner |
 | Restricted to `REAL_ESTATE`, `SCPI` and `LOAN` | A joint current account raises transaction and sync questions this does not answer | Apply to every account type |
 | `sharePercent` null at 100% | Lets the UI treat "co-owned" as a distinct state without every ordinary account carrying a meaningless 100 | Always send the number |

@@ -102,11 +102,18 @@ pub async fn upcoming(
     account_id: Option<i64>,
 ) -> AppResult<Vec<UpcomingDividendResponse>> {
     let mut conn = state.db.pool_handle();
-    if let Some(id) = account_id {
-        access::require_readable(&mut conn, id, member_id).await?;
-    }
+    let asked = match account_id {
+        Some(id) => Some(access::require_readable(&mut conn, id, member_id).await?),
+        None => None,
+    };
     let end = today + Days::new(clamp_horizon(horizon_days) as u64);
-    let readable = access::readable_accounts(&mut conn, member_id).await?;
+    let mut readable = access::readable_accounts(&mut conn, member_id).await?;
+    // One account can be asked for though the member's lists leave it out.
+    if let Some(asked) = asked
+        && readable.iter().all(|a| a.id != asked.id)
+    {
+        readable.push(asked);
+    }
     let scoped: Vec<Account> = readable
         .iter()
         .filter(|a| account_id.map_or(!a.hidden && a.parent_account_id.is_none(), |id| a.id == id))

@@ -289,7 +289,7 @@
   "accounts": {
     "holders": {
       "title": "Account holders",
-      "hint": "Whose name this account is in. A label only: it changes neither totals nor access. With none selected, the account is in your name.",
+      "hint": "Whose name this account is in. Each holder sees the account and counts all of it; only its owner can change it. With none selected, the account is in your name.",
       "all": "Everyone",
       "saveError": "Could not save the account holders."
     },
@@ -4426,7 +4426,7 @@
       "goalsTitle": "Your goals",
       "accountsShareLabel": "Sharing your accounts",
       "goalsShareLabel": "Sharing your goals",
-      "accountsNone": "Only you see your accounts.",
+      "accountsNone": "Other members see only the accounts they are a holder of.",
       "accountsAll": "The other members see all your accounts, including the ones you add later, except hidden accounts.",
       "accountsManual": "The other members see the accounts ticked below.",
       "goalsNone": "Only you see your goals.",
