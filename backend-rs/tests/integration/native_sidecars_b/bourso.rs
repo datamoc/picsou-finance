@@ -444,6 +444,45 @@ fn dashboard_with_per() -> String {
     dashboard_with_card(&card)
 }
 
+fn other_accounts_dashboard() -> String {
+    let card = |path: &str, name: &str, bank: &str, attached_products: &str| {
+        format!(
+            r#"<li><a href="{path}" aria-label="Solde : 10,00 €">
+                <span class="c-info-box__account-label">{name}</span>
+                <span class="c-info-box__account-sub-label">{bank}</span>
+                {attached_products}
+            </a></li>"#
+        )
+    };
+    format!(
+        r#"<ul data-summary-others class="c-info-box">{}{}{}{}</ul>"#,
+        card(
+            &format!("/compte/cav/{}/", "1".repeat(32)),
+            "Compte courant",
+            "BoursoBank",
+            "<ul><li>Carte</li></ul>",
+        ),
+        card(
+            &format!("/compte/epargne/livret-a/{}/", "2".repeat(32)),
+            "Livret A",
+            "BoursoBank",
+            "",
+        ),
+        card(
+            &format!("/compte/epargne/ldd/{}/", "3".repeat(32)),
+            "LDD",
+            "BoursoBank",
+            "",
+        ),
+        card(
+            &format!("/budget/compte/{}/", "4".repeat(32)),
+            "Compte externe",
+            "CIC",
+            "",
+        ),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn li_row(
     label: &str,
@@ -882,6 +921,39 @@ fn amounts_account_types_and_dashboard_parsing() {
     // Only third-party fails incomplete.
     let foreign = DASHBOARD_HTML.replace("BoursoBank", "Crédit Mutuel");
     assert_eq!(parse_dashboard(&foreign).unwrap_err().code, INCOMPLETE);
+}
+
+#[test]
+fn other_account_lists_keep_the_types_and_paths_of_bank_accounts() {
+    // The checking card contains a nested list followed by more accounts.
+    let (accounts, third_party) = parse_dashboard(&other_accounts_dashboard()).unwrap();
+    assert_eq!(third_party, 1);
+    assert_eq!(
+        accounts
+            .iter()
+            .map(|a| (a.kind, a.section))
+            .collect::<Vec<_>>(),
+        [
+            (AccountKind::Checking, "banking"),
+            (AccountKind::LivretA, "savings"),
+            (AccountKind::Ldds, "savings"),
+        ]
+    );
+    assert_eq!(accounts[0].href, format!("/compte/cav/{}/", "1".repeat(32)));
+    assert_eq!(
+        accounts[1].href,
+        format!("/compte/epargne/livret-a/{}/", "2".repeat(32))
+    );
+    assert_eq!(
+        accounts[2].href,
+        format!("/compte/epargne/ldd/{}/", "3".repeat(32))
+    );
+}
+
+#[test]
+fn an_unknown_boursobank_product_in_other_accounts_fails_the_sync() {
+    let html = other_accounts_dashboard().replacen("/compte/cav/", "/compte/unknown/", 1);
+    assert_eq!(parse_dashboard(&html).unwrap_err().code, FORMAT_CHANGED);
 }
 
 // ─── Trading Summary & Single Fund Tests ────────────────────────────────────
@@ -3297,4 +3369,22 @@ fn bourso_parsers_report_errors_instead_of_panicking_on_decimal_overflow() {
 
     // money_close with opposite extremes must return false without panicking.
     assert!(!money_close(Decimal::MAX, -Decimal::MAX));
+}
+
+#[test]
+fn an_unread_card_is_reported_by_section_and_path_without_its_id() {
+    let id = "a".repeat(32);
+    let html = format!(
+        r#"<div data-summary-bank></div><ul data-summary-unknown><li><a href="/compte/cav/{id}/">x</a></li></ul>"#
+    );
+    let refused = picsou::native_sidecars::bourso::accounts_parser::parse_dashboard(&html)
+        .expect_err("an unread card");
+    assert!(
+        refused
+            .message
+            .ends_with("data-summary-unknown /compte/cav/<id>/"),
+        "{}",
+        refused.message
+    );
+    assert!(!refused.message.contains(&id));
 }
