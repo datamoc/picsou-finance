@@ -5,8 +5,9 @@
     {
       "body": {
         "alternativePct": 10.00,
+        "bondsPct": 20.00,
         "cryptoPct": 10.00,
-        "equityPct": 50.00,
+        "equityPct": 30.00,
         "realEstatePct": 30.00,
         "safetyNetMonths": 6
       },
@@ -37,6 +38,12 @@
           },
           {
             "code": "EMPTY_TIER",
+            "label": "BONDS",
+            "percent": 0,
+            "valueEur": 0
+          },
+          {
+            "code": "EMPTY_TIER",
             "label": "ALTERNATIVE",
             "percent": 0,
             "valueEur": 0
@@ -58,6 +65,15 @@
           "misplacedPercent": 61.74
         },
         "tiers": [
+          {
+            "accounts": [],
+            "actualPercent": 0.00,
+            "gapPercent": -20.00,
+            "targetEur": 21800.00,
+            "targetPercent": 20.00,
+            "tier": "BONDS",
+            "valueEur": 0
+          },
           {
             "accounts": [
               {
@@ -84,9 +100,9 @@
               }
             ],
             "actualPercent": 5.50,
-            "gapPercent": -44.50,
-            "targetEur": 54500.00,
-            "targetPercent": 50.00,
+            "gapPercent": -24.50,
+            "targetEur": 32700.00,
+            "targetPercent": 30.00,
             "tier": "EQUITY",
             "valueEur": 6000.0000000000000000
           },
@@ -184,6 +200,12 @@
             "label": "Appartement",
             "percent": 210.97,
             "valueEur": 250000.00
+          },
+          {
+            "code": "EMPTY_TIER",
+            "label": "BONDS",
+            "percent": 0,
+            "valueEur": 0
           }
         ],
         "allocatableEur": 109000.00,
@@ -202,6 +224,15 @@
           "misplacedPercent": 61.74
         },
         "tiers": [
+          {
+            "accounts": [],
+            "actualPercent": 0.00,
+            "gapPercent": -20.00,
+            "targetEur": 21800.00,
+            "targetPercent": 20.00,
+            "tier": "BONDS",
+            "valueEur": 0
+          },
           {
             "accounts": [
               {
@@ -228,9 +259,9 @@
               }
             ],
             "actualPercent": 5.14,
-            "gapPercent": -44.86,
-            "targetEur": 54500.00,
-            "targetPercent": 50.00,
+            "gapPercent": -24.86,
+            "targetEur": 32700.00,
+            "targetPercent": 30.00,
             "tier": "EQUITY",
             "valueEur": 5600.0000000000000000
           },
@@ -510,6 +541,7 @@
     {
       "body": {
         "alternativePct": 0,
+        "bondsPct": 0,
         "cryptoPct": 14.5,
         "equityPct": 45.5,
         "monthlyEssentialExpenses": 1500.5,
@@ -535,6 +567,7 @@
     {
       "body": {
         "alternativePct": 0.00,
+        "bondsPct": 0.00,
         "cryptoPct": 14.50,
         "equityPct": 45.50,
         "monthlyEssentialExpenses": 1500.50,
@@ -567,6 +600,12 @@
             "valueEur": 250000.00
           },
           {
+            "code": "EMPTY_TIER",
+            "label": "BONDS",
+            "percent": 0,
+            "valueEur": 0
+          },
+          {
             "code": "CUSHION_OVERFUNDED",
             "percent": 2.95,
             "valueEur": 3498.50
@@ -591,6 +630,15 @@
           "misplacedPercent": 52.11
         },
         "tiers": [
+          {
+            "accounts": [],
+            "actualPercent": 0.00,
+            "gapPercent": 0.00,
+            "targetEur": 0.00,
+            "targetPercent": 0.00,
+            "tier": "BONDS",
+            "valueEur": 0
+          },
           {
             "accounts": [
               {
@@ -686,6 +734,12 @@
                 "valueEur": 8000.00
               },
               {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
+              },
+              {
                 "percent": 85.47,
                 "targetPercent": 40.00,
                 "tier": "REAL_ESTATE",
@@ -718,6 +772,12 @@
                 "percent": 7.63,
                 "tier": "SAFETY_NET",
                 "valueEur": 9369.32
+              },
+              {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
               },
               {
                 "percent": 81.48,
@@ -754,6 +814,12 @@
                 "valueEur": 10762.40
               },
               {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
+              },
+              {
                 "percent": 77.63,
                 "targetPercent": 40.00,
                 "tier": "REAL_ESTATE",
@@ -786,6 +852,12 @@
                 "percent": 9.00,
                 "tier": "SAFETY_NET",
                 "valueEur": 12179.65
+              },
+              {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
               },
               {
                 "percent": 73.92,
@@ -956,6 +1028,12 @@
                 "valueEur": 8000.00
               },
               {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
+              },
+              {
                 "percent": 85.47,
                 "targetPercent": 40.00,
                 "tier": "REAL_ESTATE",
@@ -988,6 +1066,12 @@
                 "percent": 7.63,
                 "tier": "SAFETY_NET",
                 "valueEur": 9369.32
+              },
+              {
+                "percent": 0.00,
+                "targetPercent": 0.00,
+                "tier": "BONDS",
+                "valueEur": 0.00
               },
               {
                 "percent": 81.48,

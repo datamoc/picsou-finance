@@ -28,24 +28,37 @@ export function gainFact(
   }
 }
 
+/** Whether the Real estate summary shows gross property value or net equity after linked loans. */
+export type RealEstateView = 'gross' | 'net'
+
 /**
  * The property position under the Real estate total: what is still owed, what is left once it is
  * repaid, the gain over the purchase price and the rent. Shares in a property company count with
  * the buildings: the total above already does.
  *
- * The gross value is not repeated, nor anything when no loan is left: the equity would then be
- * the total above. A property without a purchase price is left out of the gain, which would
- * otherwise count its whole value: the server's own total does, so the gain is summed per line.
+ * In the gross view the headline is the gross value, so the facts show what is still owed and the
+ * net value. In the net view the headline is the net value, so the facts show the gross value and
+ * what is still owed instead. When no loan is left, neither view repeats the total. A property
+ * without a purchase price is left out of the gain, which would otherwise count its whole value:
+ * the server's own total does, so the gain is summed per line.
  */
 export function realEstateFacts(
   summary: RealEstateSummary,
   t: TFunction,
   money: MoneyFormatter,
+  view: RealEstateView = 'gross',
 ): { facts: SummaryFact[]; footnote?: string } {
   const facts: SummaryFact[] = []
   const gross = summary.grossValue + summary.paperGross
   const debt = summary.outstandingDebt + summary.paperDebt
   if (debt > 0) {
+    if (view === 'net') {
+      facts.push({
+        id: 'gross',
+        label: t('property.summary.gross'),
+        value: money.amount(gross),
+      })
+    }
     facts.push({
       id: 'debt',
       label: t('accounts.stillOwed'),
@@ -55,12 +68,14 @@ export function realEstateFacts(
           ? t('property.summary.debtShare', { pct: formatPercent((debt / gross) * 100, { fractionDigits: 0 }) })
           : undefined,
     })
-    facts.push({
-      id: 'equity',
-      label: t('property.summary.net'),
-      value: money.amount(summary.netValue + summary.paperNet),
-      help: { label: t('property.summary.netHelpLabel'), content: t('property.summary.netHelp') },
-    })
+    if (view === 'gross') {
+      facts.push({
+        id: 'equity',
+        label: t('property.summary.net'),
+        value: money.amount(summary.netValue + summary.paperNet),
+        help: { label: t('property.summary.netHelpLabel'), content: t('property.summary.netHelp') },
+      })
+    }
   }
   const measured = summary.properties.filter((line) => line.costBasis > 0)
   const basis = measured.reduce((sum, line) => sum + line.costBasis, 0)

@@ -1,5 +1,7 @@
 //! Lucya (app.lucya.com), life insurance and PER: signs in with the identifier and the password
-//! and reads the contracts the home page lists, each with its value.
+//! and reads the contracts the home page lists, each with its value, then each contract's page
+//! for the allocation it lists — every support with its amount, its code, its units and its
+//! quote date, the euro fund marked as such — which must add up to the page's total.
 //!
 //! The site is a server-rendered form login: the page hands out a `_csrf_token`, the form is
 //! posted with the session cookie, and a successful login lands on the home page. When the account
@@ -28,6 +30,7 @@ use super::common::{
     MAX_RESPONSE_BYTES, MemoryCookieJar, build_http_client, normalize_base_url, read_capped_text,
     same_origin_url, unescape_then_strip_html_text,
 };
+use crate::ledger::sync_values::lines_close;
 
 pub const DEFAULT_BASE_URL: &str = "https://app.lucya.com";
 pub const LOGIN_PATH: &str = "/asv/espace-client/connexion";
@@ -120,6 +123,77 @@ regex!(
     TOTAL,
     r#"(?is)<article\b[^>]*\bcard--important\b[^>]*>.*?<h2\b[^>]*\bcard__title\b[^>]*>(.*?)</h2>"#
 );
+// The contract page's own total, in its card, before the performance spans follow.
+regex!(
+    PAGE_TOTAL,
+    r#"(?is)<h2\b[^>]*\bcard__price\b[^>]*>\s*([^<]+)"#
+);
+regex!(
+    PAGE_VALUED_ON,
+    r#"(?is)Situation au\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"#
+);
+// The allocation list of a contract page: the plain `supports` div, before the "Données clés"
+// heading. The movements list further down carries a `data-controller` attribute and is not
+// matched, nor are its `support` divs (they have attributes of their own).
+regex!(
+    ALLOCATION,
+    r#"(?is)<div\b[^>]*\bclass="supports">(.*?)<h2\b"#
+);
+regex!(SUPPORT_OPEN, r#"(?is)<div\b[^>]*?\bclass="support"\s*>"#);
+regex!(
+    SUPPORT_NAME,
+    r#"(?is)<span\b[^>]*\bsupport__title\b[^>]*>\s*(?:<a\b[^>]*>(.*?)</a>|<strong\b[^>]*>(.*?)</strong>)"#
+);
+regex!(
+    SUPPORT_AMOUNT,
+    r#"(?is)<span\b[^>]*\bsupport__amount\b[^>]*>(.*?)</span>"#
+);
+regex!(
+    SUPPORT_CODE,
+    r#"(?is)Code ISIN\s*:\s*<strong\b[^>]*>(.*?)</strong>"#
+);
+// The euro fund's marker: a primary label whose strong text reads "Fonds en euros".
+regex!(
+    EURO_FUND,
+    r#"(?is)<span\b[^>]*\blabel--primary\b[^>]*>\s*<strong\b[^>]*>\s*Fonds en euros\s*</strong>"#
+);
+regex!(
+    SUPPORT_UNITS,
+    r#"(?is)Nbre de parts\s*:\s*<strong\b[^>]*>(.*?)</strong>"#
+);
+regex!(
+    SUPPORT_QUOTED_ON,
+    r#"(?is)Date de cotation\s*:\s*<strong\b[^>]*>(.*?)</strong>"#
+);
+regex!(
+    SUPPORT_NAV,
+    r#"(?is)Valeur liquidative\s*:\s*<strong\b[^>]*>(.*?)</strong>"#
+);
+regex!(SUPPORT_PRU, r#"(?is)Prix de revient\b(.*?)</div>"#);
+
+/// One allocation line of a contract page: a unit-account fund or the euro fund.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Support {
+    pub name: String,
+    /// The page's "Code ISIN": a fund's ISIN, or the euro fund's internal code.
+    pub code: Option<String>,
+    pub amount_eur: Decimal,
+    pub units: Option<Decimal>,
+    pub nav_eur: Option<Decimal>,
+    /// The support's own quote date, or the page's valuation date when it prints none.
+    pub quoted_on: Option<NaiveDate>,
+    /// The page's cost basis per unit (prix de revient unitaire), when it prints one.
+    pub average_buy_in_eur: Option<Decimal>,
+    /// Whether the page marks the line as the euro fund.
+    pub euro_fund: bool,
+}
+
+/// The allocation a contract page lists: its supports and the total they must add up to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allocation {
+    pub supports: Vec<Support>,
+    pub total_eur: Decimal,
+}
 
 /// One contract of the home page.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +208,8 @@ pub struct Contract {
     pub insurer: Option<String>,
     pub value_eur: Decimal,
     pub valued_on: NaiveDate,
+    /// The allocation its contract page lists, read once the home page has named the contract.
+    pub supports: Vec<Support>,
 }
 
 fn refused(status: StatusCode, code: &str) -> NativeSidecarError {
@@ -356,7 +432,12 @@ pub async fn sign_in(
         ("submit", ""),
     ];
     let landed = send(&client, &base, LOGIN_PATH, "sign-in", Some(&form)).await?;
-    landing(client, &base, landed, "sign-in")
+    match landing(client.clone(), &base, landed, "sign-in")? {
+        SignIn::Contracts(contracts) => Ok(SignIn::Contracts(
+            read_allocations(&client, &base, contracts).await?,
+        )),
+        parked => Ok(parked),
+    }
 }
 
 /// Posts the authenticator code to a parked sign-in: the home page's contracts, the verification
@@ -382,7 +463,9 @@ pub async fn submit_code(
     )
     .await?;
     match landing(session.client.clone(), &session.base, landed, "code")? {
-        SignIn::Contracts(contracts) => Ok(CodeOutcome::Contracts(contracts)),
+        SignIn::Contracts(contracts) => Ok(CodeOutcome::Contracts(
+            read_allocations(&session.client, &session.base, contracts).await?,
+        )),
         SignIn::MfaRequired(session) => Ok(CodeOutcome::Refused(session)),
     }
 }
@@ -441,6 +524,7 @@ pub fn parse_contracts(html: &str) -> Result<Vec<Contract>, NativeSidecarError> 
             insurer: first(&INSURER, article),
             value_eur,
             valued_on,
+            supports: Vec::new(),
         });
     }
     if contracts.is_empty() {
@@ -458,6 +542,122 @@ pub fn parse_contracts(html: &str) -> Result<Vec<Contract>, NativeSidecarError> 
         return Err(refused(StatusCode::BAD_GATEWAY, "PORTFOLIO_INCOMPLETE"));
     }
     Ok(contracts)
+}
+
+/// The allocation of a contract page: every support it lists, adding up to the total the page
+/// announces. As on the home page, a page read in part is refused whole, so no line is ever
+/// lost or counted at zero.
+pub fn parse_allocation(html: &str) -> Result<Allocation, NativeSidecarError> {
+    let broken = |what: &str| changed("contract page", what);
+    let total_eur = PAGE_TOTAL
+        .captures(html)
+        .and_then(|found| amount(&found[1]))
+        .ok_or_else(|| broken("no readable total"))?;
+    let valued_on = PAGE_VALUED_ON
+        .captures(html)
+        .and_then(|found| NaiveDate::parse_from_str(found[1].trim(), "%d/%m/%Y").ok());
+    let section = ALLOCATION
+        .captures(html)
+        .map(|found| found[1].to_owned())
+        .ok_or_else(|| broken("no allocation is listed"))?;
+    let opens: Vec<_> = SUPPORT_OPEN.find_iter(&section).collect();
+    if opens.is_empty() {
+        return Err(broken("no support is listed"));
+    }
+    let mut supports = Vec::with_capacity(opens.len());
+    for (index, open) in opens.iter().enumerate() {
+        let end = opens
+            .get(index + 1)
+            .map_or(section.len(), |next| next.start());
+        let block = &section[open.end()..end];
+        let name = SUPPORT_NAME
+            .captures(block)
+            .and_then(|found| found.get(1).or_else(|| found.get(2)))
+            .map(|found| text(found.as_str()))
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| broken("a support has no name"))?;
+        let amount_eur = SUPPORT_AMOUNT
+            .captures(block)
+            .and_then(|found| amount(&found[1]))
+            .ok_or_else(|| broken("a support has no readable amount"))?;
+        let code = SUPPORT_CODE
+            .captures(block)
+            .map(|found| text(&found[1]))
+            .filter(|code| !code.is_empty());
+        let units = SUPPORT_UNITS
+            .captures(block)
+            .and_then(|found| amount(&found[1]));
+        let nav_eur = SUPPORT_NAV
+            .captures(block)
+            .and_then(|found| amount(&found[1]));
+        let quoted_on = SUPPORT_QUOTED_ON
+            .captures(block)
+            .and_then(|found| NaiveDate::parse_from_str(text(&found[1]).trim(), "%d/%m/%Y").ok())
+            .or(valued_on);
+        let average_buy_in_eur = SUPPORT_PRU.captures(block).and_then(|found| {
+            text(&found[1]).rsplit(':').next().and_then(amount)
+        });
+        supports.push(Support {
+            name,
+            code,
+            amount_eur,
+            units,
+            nav_eur,
+            quoted_on,
+            average_buy_in_eur,
+            euro_fund: EURO_FUND.is_match(block),
+        });
+    }
+    let sum = supports
+        .iter()
+        .try_fold(Decimal::ZERO, |sum, s| sum.checked_add(s.amount_eur))
+        .ok_or_else(|| broken("the supports total overflows"))?;
+    let lines = i32::try_from(supports.len()).unwrap_or(i32::MAX);
+    if !lines_close(sum, total_eur, lines) {
+        tracing::warn!(
+            "Lucya supports do not add up to the contract page's total ({} listed)",
+            supports.len()
+        );
+        return Err(refused(StatusCode::BAD_GATEWAY, "PORTFOLIO_INCOMPLETE"));
+    }
+    Ok(Allocation {
+        supports,
+        total_eur,
+    })
+}
+
+/// The path of a contract's page, which lists its allocation.
+const CONTRACT_PATH: &str = "/asv/espace-client/contrat/";
+
+/// Reads each contract's page for its allocation, once the home page has named the contracts.
+async fn read_allocations(
+    client: &reqwest::Client,
+    base: &Url,
+    contracts: Vec<Contract>,
+) -> Result<Vec<Contract>, NativeSidecarError> {
+    let mut enriched = Vec::with_capacity(contracts.len());
+    for contract in contracts {
+        let path = format!("{CONTRACT_PATH}{}", contract.id);
+        let page = send(client, base, &path, "contract page", None).await?;
+        if LOGIN_FORM.is_match(&page.body) {
+            return Err(refused(StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"));
+        }
+        if CAPTCHA.is_match(&page.body) {
+            return Err(refused(StatusCode::FORBIDDEN, "CAPTCHA_BLOCKED"));
+        }
+        if page.path.contains("/mfa") {
+            return Err(changed(
+                "contract page",
+                "the session asks for the second factor again",
+            ));
+        }
+        let allocation = parse_allocation(&page.body)?;
+        enriched.push(Contract {
+            supports: allocation.supports,
+            ..contract
+        });
+    }
+    Ok(enriched)
 }
 
 #[cfg(test)]
@@ -520,6 +720,74 @@ mod tests {
         )
     }
 
+    /// One allocation support, laid out with the contract page's tags and classes. `extra` carries
+    /// the unit-account labels (units, quote date, net asset value) when the line has them.
+    fn support(name: &str, code: &str, amount: &str, extra: &str, euro_fund: bool) -> String {
+        let title = if euro_fund {
+            format!("<strong>{name}</strong>")
+        } else {
+            format!(r#"<a href="https://app.lucya.com/asv/nos-fonds/opcvm/{code}/0P0001HQP0">{name}</a>"#)
+        };
+        let marker = if euro_fund {
+            r#"<span class="label label--primary"><strong>Fonds en euros</strong></span>"#
+        } else {
+            ""
+        };
+        format!(
+            r#"<div class="support">
+            <span class="support__title">
+                {title}
+                <span class="support__amount">{amount}</span>
+            </span>
+            <header class="support__header">
+                <span class="label label--monochrome-secondary">Code ISIN : <strong>{code}</strong></span>
+                {extra}
+                {marker}
+                <span class="label label--warning">Poids du support : <strong>50,00 %</strong></span>
+            </header>
+        </div>"#
+        )
+    }
+
+    /// A contract page announcing `total`, its allocation listing `supports`, then the movements
+    /// list, which the allocation parser must not read.
+    fn contract_page(total: &str, supports: &[String]) -> String {
+        format!(
+            r#"<body>
+        <article class="card card--important card--contract mb-4">
+            <strong class="small">Situation au 18/12/2026</strong>
+            <h2 class="card__price items-baseline h3">{total}</h2>
+        </article>
+        <div class="supports">{}</div>
+        <h2 class="h3">Données clés</h2>
+        <div class="supports" data-controller="pagination">
+            <div class="support" data-controller="toggle">
+                <header><span class="label label--primary">Date d'effet : <strong>30/11/2026</strong></span></header>
+                <span>Montant&nbsp;:&nbsp;58,43&nbsp;€</span>
+            </div>
+        </div>
+        </body>"#,
+            supports.concat()
+        )
+    }
+
+    /// Mounts the contract pages `two_contracts` names, each with one line for its whole value.
+    async fn mount_contract_pages(server: &MockServer) {
+        for (id, total, name, code, euro_fund) in [
+            ("101", "1 234,50 €", "Fonds Exemple", "FG_001", true),
+            ("102", "100,00 €", "ETF Exemple", "IE00BD4TXV59", false),
+        ] {
+            Mock::given(method("GET"))
+                .and(path(format!("/asv/espace-client/contrat/{id}")))
+                .respond_with(ResponseTemplate::new(200).set_body_string(contract_page(
+                    total,
+                    &[support(name, code, total, "", euro_fund)],
+                )))
+                .mount(server)
+                .await;
+        }
+    }
+
     /// A fake site whose sign-in answers `after`.
     async fn site(after: ResponseTemplate) -> MockServer {
         let server = MockServer::start().await;
@@ -574,27 +842,43 @@ mod tests {
     const MFA_PATH: &str = "/asv/espace-client/mfa/verifier";
 
     #[tokio::test]
-    async fn a_sign_in_reads_every_contract_of_the_home_page() {
-        let (server, read) = land_on("/asv/espace-client/", &two_contracts("1 334,50 €")).await;
+    async fn a_sign_in_reads_every_contract_and_its_allocation() {
+        let server =
+            site(ResponseTemplate::new(302).insert_header("location", "/asv/espace-client/")).await;
+        Mock::given(method("GET"))
+            .and(path("/asv/espace-client/"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(two_contracts("1 334,50 €")))
+            .mount(&server)
+            .await;
+        mount_contract_pages(&server).await;
+
+        let read = sign_in(&server.uri(), " ab12 ", "pw").await;
 
         let SignIn::Contracts(contracts) = read.expect("contracts") else {
             panic!("the home page reads contracts, not a second factor");
         };
 
+        assert_eq!(contracts.len(), 2);
+        assert_eq!(contracts[0].id, "101");
+        assert_eq!(contracts[0].name, "Contrat Exemple");
+        assert_eq!(contracts[0].value_eur, Decimal::new(123_450, 2));
         assert_eq!(
-            contracts[0],
-            Contract {
-                id: "101".into(),
-                number: Some("X101".into()),
-                name: "Contrat Exemple".into(),
-                kind: "Assurance vie".into(),
-                insurer: Some("Assureur Exemple".into()),
-                value_eur: Decimal::new(123_450, 2),
-                valued_on: NaiveDate::from_ymd_opt(2030, 4, 3).unwrap(),
-            }
+            contracts[0].supports,
+            vec![Support {
+                name: "Fonds Exemple".into(),
+                code: Some("FG_001".into()),
+                amount_eur: Decimal::new(123_450, 2),
+                units: None,
+                nav_eur: None,
+                quoted_on: NaiveDate::from_ymd_opt(2026, 12, 18),
+                average_buy_in_eur: None,
+                euro_fund: true,
+            }]
         );
         assert_eq!(contracts[1].kind, "PER");
         assert_eq!(contracts[1].value_eur, Decimal::new(10_000, 2));
+        assert_eq!(contracts[1].supports.len(), 1);
+        assert!(!contracts[1].supports[0].euro_fund);
         let requests = server.received_requests().await.unwrap();
         assert!(requests.iter().all(|r| !r.url.path().contains("logout")));
     }
@@ -650,6 +934,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_string(two_contracts("1 334,50 €")))
             .mount(&server)
             .await;
+        mount_contract_pages(&server).await;
 
         let SignIn::MfaRequired(session) = sign_in(&server.uri(), "ab12", "pw")
             .await
@@ -690,6 +975,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_string(two_contracts("1 334,50 €")))
             .mount(&server)
             .await;
+        mount_contract_pages(&server).await;
 
         let SignIn::MfaRequired(session) = sign_in(&server.uri(), "ab12", "pw")
             .await
@@ -785,6 +1071,96 @@ mod tests {
         ] {
             assert_eq!(
                 parse_contracts(&page).unwrap_err().detail,
+                "UPSTREAM_FORMAT_CHANGED"
+            );
+        }
+    }
+
+    /// The unit-account labels a fund line carries, as the site renders them.
+    const UC_LABELS: &str = r#"<span class="label label--primary">Nbre de parts : <strong>2 446,3734</strong></span>
+        <span class="label label--primary">Date de cotation : <strong>16/12/2026</strong></span>
+        <span class="label label--primary">Valeur liquidative : <strong>38,85 €</strong></span>"#;
+
+    #[test]
+    fn a_contract_page_reads_its_allocation() {
+        let page = contract_page(
+            "154 275,57 €",
+            &[
+                support("UBS Core MSCI World ETF USD acc", "IE00BD4TXV59", "95 041,60 €", UC_LABELS, false),
+                support("LUCYA CNP EUROS B MAR26", "FG_CNP_350", "59 233,97 €", "", true),
+            ],
+        );
+
+        let allocation = parse_allocation(&page).expect("allocation");
+
+        assert_eq!(allocation.total_eur, Decimal::new(15_427_557, 2));
+        assert_eq!(allocation.supports.len(), 2);
+        let fund = &allocation.supports[0];
+        assert_eq!(fund.name, "UBS Core MSCI World ETF USD acc");
+        assert_eq!(fund.code.as_deref(), Some("IE00BD4TXV59"));
+        assert_eq!(fund.amount_eur, Decimal::new(9_504_160, 2));
+        assert_eq!(fund.units, Some(Decimal::new(24_463_734, 4)));
+        assert_eq!(fund.nav_eur, Some(Decimal::new(3_885, 2)));
+        assert_eq!(fund.quoted_on, NaiveDate::from_ymd_opt(2026, 12, 16));
+        assert!(!fund.euro_fund);
+        let euro = &allocation.supports[1];
+        assert_eq!(euro.name, "LUCYA CNP EUROS B MAR26");
+        assert_eq!(euro.code.as_deref(), Some("FG_CNP_350"));
+        assert_eq!(euro.amount_eur, Decimal::new(5_923_397, 2));
+        assert_eq!(euro.units, None);
+        // No quote date of its own: the page's valuation date stands in.
+        assert_eq!(euro.quoted_on, NaiveDate::from_ymd_opt(2026, 12, 18));
+        assert!(euro.euro_fund);
+    }
+
+    #[test]
+    fn a_support_reads_its_cost_basis_per_unit() {
+        let pru = "37,96\u{a0}€";
+        let page = contract_page(
+            "95 041,60 €",
+            &[support(
+                "UBS Core MSCI World ETF USD acc",
+                "IE00BD4TXV59",
+                "95 041,60 €",
+                &format!(
+                    r#"{UC_LABELS}
+                    <div class="flex">
+                        Prix de revient&nbsp;unitaire&nbsp;                    <label class="flex gap-x-1 items-center">
+                            <span class="popover-help inline" data-content="a help text"></span>
+                        </label>
+                    &nbsp;:&nbsp;{pru}
+                    </div>"#
+                ),
+                false,
+            )],
+        );
+
+        let allocation = parse_allocation(&page).expect("allocation");
+
+        assert_eq!(
+            allocation.supports[0].average_buy_in_eur,
+            Some(Decimal::new(3_796, 2))
+        );
+    }
+
+    #[test]
+    fn an_allocation_read_in_part_is_refused_whole() {
+        // The supports do not add up to the announced total.
+        let short = contract_page(
+            "2 000,00 €",
+            &[support("Fonds Exemple", "FG_001", "1 000,00 €", "", true)],
+        );
+        assert_eq!(
+            parse_allocation(&short).unwrap_err().detail,
+            "PORTFOLIO_INCOMPLETE"
+        );
+        // No allocation list at all, or an empty one.
+        for page in [
+            "<body><h2 class=\"card__price\">1 000,00 €</h2></body>".to_owned(),
+            contract_page("1 000,00 €", &[]),
+        ] {
+            assert_eq!(
+                parse_allocation(&page).unwrap_err().detail,
                 "UPSTREAM_FORMAT_CHANGED"
             );
         }

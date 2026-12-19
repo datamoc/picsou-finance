@@ -299,6 +299,66 @@ describe('AccountsPage - unrealised gain', () => {
     expect(screen.queryByText('property.summary.gross')).not.toBeInTheDocument()
   })
 
+  it('switches the real estate summary and curve to the net view when linked loans exist', () => {
+    const house = property(1, 300000, 250000)
+    const mortgage = { ...investmentAccount(2, 'OTHER', 120000), type: 'LOAN' } as Account
+    const accounts = [house, mortgage]
+    useAccounts.mockReturnValue({ data: accounts, isLoading: false })
+    useHistory.mockReturnValue({
+      data: [
+        { date: '2026-07-01', total: 0, invested: 0, pnl: 0, accounts: { '1': { total: 290000, invested: 250000, pnl: 40000 }, '2': { total: -125000, invested: -125000, pnl: 0 } } },
+        { date: '2026-08-01', total: 0, invested: 0, pnl: 0, accounts: { '1': { total: 300000, invested: 250000, pnl: 50000 }, '2': { total: -120000, invested: -120000, pnl: 0 } } },
+      ],
+      isLoading: false,
+    })
+    useRealEstateSummary.mockReturnValue({
+      data: realEstateSummary({
+        outstandingDebt: 120000,
+        netValue: 180000,
+        loanToValue: 40,
+        properties: [
+          {
+            accountId: 1,
+            costBasis: 250000,
+            unrealizedGain: 50000,
+            loans: [{ accountId: 2, name: 'Loan', lenderName: null, outstandingBalance: 120000, sharePercent: 100, monthlyPayment: null, endDate: null }],
+          } as RealEstateSummary['properties'][number],
+        ],
+      }),
+    })
+
+    render(<AccountsPage />)
+    selectTab('REAL_ESTATE')
+
+    // Starts on the gross view.
+    expect(screen.getByTestId('value-chart')).toHaveAttribute('data-label', 'accounts.total')
+    expect(screen.getByTestId('value-chart')).toHaveAttribute('data-totals', '290000,300000')
+    expect(fact('equity')).toHaveTextContent(shown(180000))
+    expect(fact('gross')).toBeNull()
+
+    // Toggle to the net view.
+    fireEvent.click(screen.getByRole('radio', { name: 'property.summary.views.net' }))
+
+    expect(screen.getByTestId('value-chart')).toHaveAttribute('data-label', 'property.summary.net')
+    expect(screen.getByTestId('value-chart')).toHaveAttribute('data-totals', '165000,180000')
+    expect(fact('gross')).toHaveTextContent('property.summary.gross')
+    expect(fact('gross')).toHaveTextContent(shown(300000))
+    expect(fact('debt')).toHaveTextContent(shown(120000))
+    expect(fact('equity')).toBeNull()
+  })
+
+  it('hides the gross/net toggle under real estate when there is no linked debt', () => {
+    const accounts = [property(1, 300000, 250000)]
+    useAccounts.mockReturnValue({ data: accounts, isLoading: false })
+    useHistory.mockReturnValue({ data: history(accounts), isLoading: false })
+    useRealEstateSummary.mockReturnValue({ data: realEstateSummary() })
+
+    render(<AccountsPage />)
+    selectTab('REAL_ESTATE')
+
+    expect(screen.queryByRole('radio', { name: 'property.summary.views.net' })).not.toBeInTheDocument()
+  })
+
   it('stays silent for a property described but never given a purchase price', () => {
     // Its balance must not read as pure gain.
     const accounts = [property(1, 300000)]

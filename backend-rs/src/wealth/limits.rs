@@ -200,15 +200,22 @@ async fn list_limits(
     .fetch_all(&state.db)
     .await?;
 
+    // SQLite keeps amounts as text: only the `dec_*` functions add them up exactly.
+    let deposited = if state.db.is_sqlite() {
+        "COALESCE(dec_sum(dec_abs(t.amount)), '0')"
+    } else {
+        "COALESCE(SUM(ABS(t.amount)), 0)"
+    };
+
     // Compute lifetime deposit totals per linked account from transactions.
-    let lifetime_tx: HashMap<i64, Decimal> = crate::db::query_as::<DepositSumRow>(
-        "SELECT t.account_id, COALESCE(SUM(ABS(t.amount)), 0) AS total \
+    let lifetime_tx: HashMap<i64, Decimal> = crate::db::query_as::<DepositSumRow>(&format!(
+        "SELECT t.account_id, {deposited} AS total \
          FROM transaction t \
          JOIN account a ON a.id = t.account_id \
          WHERE a.member_id = $1 AND a.deleted_at IS NULL \
            AND (t.tx_type = 'DEPOSIT' OR (t.tx_type IS NULL AND t.amount > 0)) \
-         GROUP BY t.account_id",
-    )
+         GROUP BY t.account_id"
+    ))
     .bind(auth.member_id)
     .fetch_all(&state.db)
     .await?
@@ -227,15 +234,15 @@ async fn list_limits(
         let annual_tx: HashMap<i64, Decimal> = if lim.period_kind == "ANNUAL" {
             let start = chrono::NaiveDate::from_ymd_opt(year, 1, 1).unwrap_or(state.clock.today());
             let end = chrono::NaiveDate::from_ymd_opt(year, 12, 31).unwrap_or(state.clock.today());
-            crate::db::query_as::<DepositSumRow>(
-                "SELECT t.account_id, COALESCE(SUM(ABS(t.amount)), 0) AS total \
+            crate::db::query_as::<DepositSumRow>(&format!(
+                "SELECT t.account_id, {deposited} AS total \
                  FROM transaction t \
                  JOIN account a ON a.id = t.account_id \
                  WHERE a.member_id = $1 AND a.deleted_at IS NULL \
                    AND t.date >= $2 AND t.date <= $3 \
                    AND (t.tx_type = 'DEPOSIT' OR (t.tx_type IS NULL AND t.amount > 0)) \
-                 GROUP BY t.account_id",
-            )
+                 GROUP BY t.account_id"
+            ))
             .bind(auth.member_id)
             .bind(start)
             .bind(end)

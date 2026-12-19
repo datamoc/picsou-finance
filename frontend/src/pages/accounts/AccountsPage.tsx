@@ -26,6 +26,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Icon } from '@astryxdesign/core/Icon'
 import { MoreMenu } from '@astryxdesign/core/MoreMenu'
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Tab, TabList } from '@astryxdesign/core/TabList'
 import { Text } from '@astryxdesign/core/Text'
@@ -41,7 +42,7 @@ import { groupAccountEntries, moveInGroup, netWorthContribution, type AccountEnt
 import { AccountGroupList } from './AccountGroupList'
 import { PositionsCard } from './PositionsCard'
 import { AccountsSummaryCard } from './AccountsSummaryCard'
-import { gainFact, realEstateFacts, receivableFacts } from './summary-facts'
+import { gainFact, realEstateFacts, receivableFacts, type RealEstateView } from './summary-facts'
 
 type AssetFilter = 'ALL' | AssetGroup
 
@@ -109,6 +110,7 @@ export function AccountsPage() {
   const setDisplayOrder = useSetDisplayOrder()
   const setListCollapsed = useSetListCollapsed()
   const [showClosed, setShowClosed] = useState(false)
+  const [realEstateView, setRealEstateView] = useState<RealEstateView>('gross')
 
   // A closed peer loan is a 0 EUR receivable. It stays reachable under the Receivables
   // filter, but it is not an "active" account on the default list.
@@ -245,20 +247,43 @@ export function AccountsPage() {
     return { pnl: pnlSum, pnlPct: pct, totalInvested: inv }
   }, [historyData, filteredNonPockets])
 
+  // Under Real estate the server's position gives the gain against each purchase price, with the
+  // debt and equity the history cannot give; the other types measure theirs from the history.
+  // Asked for as soon as the member holds a property, not when the tab opens: arriving after the
+  // card, the figures pushed the list down on every first visit.
+  const realEstate = useRealEstateSummary(tabs.includes('REAL_ESTATE'))
+  const hasRealEstateDebt = realEstate.data != null
+    && (realEstate.data.outstandingDebt + realEstate.data.paperDebt) > 0
+  const showNetRealEstate = filter === 'REAL_ESTATE' && hasRealEstateDebt && realEstateView === 'net'
+  const realEstateLoanIds = useMemo(() => {
+    if (!realEstate.data) return []
+    const ids = new Set<number>()
+    for (const line of realEstate.data.properties) {
+      for (const loan of line.loans ?? []) ids.add(loan.accountId)
+    }
+    for (const line of realEstate.data.paper) {
+      for (const loan of line.loans ?? []) ids.add(loan.accountId)
+    }
+    return [...ids].map(String)
+  }, [realEstate.data])
+
   // The selection's amount at each reading, from the per-account history the page already holds:
   // each account's point is its share of net worth (a loan counts against it), as in the total.
-  // Under Debts both read as what is owed.
+  // Under Debts both read as what is owed; under Real estate's net view linked mortgages subtract
+  // from the property value.
   const isDebtFilter = filter === 'DEBTS'
   const summaryHistory = useMemo<NetWorthPoint[] | null>(() => {
     if (!historyData) return isHistoryLoading ? null : []
-    const ids = filteredNonPockets.map((a) => String(a.id))
+    const ids = showNetRealEstate
+      ? [...filteredNonPockets.map((a) => String(a.id)), ...realEstateLoanIds]
+      : filteredNonPockets.map((a) => String(a.id))
     return historyData
       .filter((point) => point.accounts)
       .map((point) => {
         const total = ids.reduce((sum, id) => sum + (point.accounts![id]?.total ?? 0), 0)
         return { ...point, total: isDebtFilter ? -total : total }
       })
-  }, [historyData, isHistoryLoading, filteredNonPockets, isDebtFilter])
+  }, [historyData, isHistoryLoading, filteredNonPockets, isDebtFilter, showNetRealEstate, realEstateLoanIds])
   const isReceivables = filter === 'RECEIVABLES'
   const summaryLabel =
     filter === 'ALL'
@@ -267,18 +292,38 @@ export function AccountsPage() {
         ? t('accounts.stillOwed')
         : isReceivables
           ? t('accounts.owedToYou')
-          : t('accounts.total')
-  // Under Real estate the server's position gives the gain against each purchase price, with the
-  // debt and equity the history cannot give; the other types measure theirs from the history.
-  // Asked for as soon as the member holds a property, not when the tab opens: arriving after the
-  // card, the figures pushed the list down on every first visit.
-  const realEstate = useRealEstateSummary(tabs.includes('REAL_ESTATE'))
+          : showNetRealEstate
+            ? t('property.summary.net')
+            : t('accounts.total')
+  const summaryValue = isDebtFilter
+    ? -totalBalance
+    : showNetRealEstate && realEstate.data
+      ? realEstate.data.netValue + realEstate.data.paperNet
+      : totalBalance
   const { facts: summaryFacts, footnote: summaryFootnote } = useMemo(() => {
-    if (filter === 'REAL_ESTATE') return realEstate.data ? realEstateFacts(realEstate.data, t, money) : { facts: [] }
+    if (filter === 'REAL_ESTATE') {
+      return realEstate.data
+        ? realEstateFacts(realEstate.data, t, money, showNetRealEstate ? 'net' : 'gross')
+        : { facts: [] }
+    }
     if (isReceivables) return { facts: peerLoansOverview.data ? receivableFacts(peerLoansOverview.data, t, money) : [] }
     const hasGain = hasPnl && pnl !== null && totalInvested !== null && totalInvested > 0
     return { facts: hasGain ? [gainFact({ amount: pnl, percent: pnlPct }, t, money)] : [] }
-  }, [filter, isReceivables, realEstate.data, peerLoansOverview.data, hasPnl, pnl, pnlPct, totalInvested, t, money])
+  }, [filter, isReceivables, realEstate.data, showNetRealEstate, peerLoansOverview.data, hasPnl, pnl, pnlPct, totalInvested, t, money])
+  const realEstateViewToggle = filter === 'REAL_ESTATE' && hasRealEstateDebt ? (
+    <div className="w-full @[34rem]:w-auto">
+      <SegmentedControl
+        label={t('property.summary.view')}
+        value={realEstateView}
+        onChange={(v) => setRealEstateView(v as RealEstateView)}
+        size="sm"
+        layout="fill"
+      >
+        <SegmentedControlItem value="gross" label={t('property.summary.views.gross')} />
+        <SegmentedControlItem value="net" label={t('property.summary.views.net')} />
+      </SegmentedControl>
+    </div>
+  ) : undefined
   // Read once per visit: the period's first day must not move under the member's eyes.
   const [now] = useState(() => new Date())
 
@@ -400,12 +445,13 @@ export function AccountsPage() {
             // A new type starts on its own figures, not on the period picked for the last one.
             key={filter}
             label={summaryLabel}
-            value={isDebtFilter ? -totalBalance : totalBalance}
+            value={summaryValue}
             history={summaryHistory}
             neutralChange={isDebtFilter || isReceivables}
             facts={summaryFacts}
             footnote={summaryFootnote}
             now={now}
+            headerControl={realEstateViewToggle}
             variation={{ accounts: filteredNonPockets, history: historyData ?? null }}
           />
         )}

@@ -5066,6 +5066,11 @@
       "loanToValue": "Loan-to-value: {{pct}} of the properties' value",
       "rentalIncome": "Monthly rental income:",
       "debtShare": "{{pct}} of the value",
+      "view": "View",
+      "views": {
+        "gross": "Gross",
+        "net": "Net"
+      },
       "netHelpLabel": "What is net value?",
       "netHelp": "What is yours: the value of your property minus the loan still to repay.",
       "gainHelp": "How much more your property is worth than you paid for it, purchase costs included. It is only yours once you sell.",
