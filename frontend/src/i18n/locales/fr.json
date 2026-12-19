@@ -5066,6 +5066,11 @@
       "loanToValue": "Taux d'endettement : {{pct}} de la valeur des biens",
       "rentalIncome": "Revenus locatifs mensuels :",
       "debtShare": "{{pct}} de la valeur",
+      "view": "Vue",
+      "views": {
+        "gross": "Brut",
+        "net": "Net"
+      },
       "netHelpLabel": "Qu'est-ce que la valeur nette ?",
       "netHelp": "Ce qui vous revient : la valeur de vos biens moins le crédit qu'il reste à rembourser.",
       "gainHelp": "Ce que vos biens valent de plus que leur prix d'achat, frais d'acquisition compris. Elle ne vous est acquise qu'à la vente.",

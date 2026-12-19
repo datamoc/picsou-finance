@@ -4510,6 +4510,11 @@
       "loanToValue": "Ratio de endeudamiento: {{pct}} del valor de los inmuebles",
       "rentalIncome": "Ingresos por alquiler mensuales:",
       "debtShare": "{{pct}} del valor",
+      "view": "Vista",
+      "views": {
+        "gross": "Bruto",
+        "net": "Neto"
+      },
       "netHelpLabel": "¿Qué es el valor neto?",
       "netHelp": "Lo que es suyo: el valor de sus inmuebles menos el préstamo que queda por pagar.",
       "gainHelp": "Cuánto valen sus inmuebles por encima de su precio de compra, gastos de adquisición incluidos. Solo es suya cuando vende.",

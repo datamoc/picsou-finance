@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card } from '@astryxdesign/core/Card'
 import { InfoTip } from '@astryxdesign/core/InfoTip'
@@ -58,6 +58,8 @@ interface AccountsSummaryCardProps {
     accounts: readonly Account[]
     history: readonly NetWorthPoint[] | null
   }
+  /** An optional control placed beside the period selector (for example a gross/net toggle). */
+  headerControl?: ReactNode
 }
 
 /**
@@ -100,6 +102,7 @@ export function AccountsSummaryCard({
   now,
   showsCurve = true,
   variation,
+  headerControl,
 }: AccountsSummaryCardProps) {
   const { t } = useTranslation()
   const money = useMoney()
@@ -139,19 +142,26 @@ export function AccountsSummaryCard({
             )}
           </div>
           {/* Fills its own row once the card is too narrow to hold it beside the figure. */}
-          {showsCurve && <div className="w-full @[34rem]:w-[272px]">
-            <SegmentedControl
-              label={t('dashboard.period')}
-              value={period}
-              onChange={(v) => setPeriod(v as Period)}
-              size="sm"
-              layout="fill"
-            >
-              {PERIODS.map((p) => (
-                <SegmentedControlItem key={p} value={p} label={t(`dashboard.periods.${p}`)} />
-              ))}
-            </SegmentedControl>
-          </div>}
+          {(showsCurve || headerControl) && (
+            <div className="flex w-full flex-wrap items-center justify-end gap-2 @[34rem]:w-auto">
+              {headerControl}
+              {showsCurve && (
+                <div className="w-full @[34rem]:w-[272px]">
+                  <SegmentedControl
+                    label={t('dashboard.period')}
+                    value={period}
+                    onChange={(v) => setPeriod(v as Period)}
+                    size="sm"
+                    layout="fill"
+                  >
+                    {PERIODS.map((p) => (
+                      <SegmentedControlItem key={p} value={p} label={t(`dashboard.periods.${p}`)} />
+                    ))}
+                  </SegmentedControl>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {!showsCurve ? null : points == null ? (
