@@ -1,8 +1,10 @@
 //! Lucya (app.lucya.com), life insurance and PER: one call signs in, reads the contracts and
-//! writes one account per contract. Nothing about the sign-in is stored, neither a session nor the
-//! password, so there is no scheduled sync: refreshing means signing in again. When the account
-//! asks for the authenticator code, the sign-in waits in memory only — the session cookies, never
-//! written down — until `/api/lucya/refresh/mfa` posts it or the attempt expires.
+//! writes one account per contract, with the allocation each contract page lists as its holding
+//! lines — the euro fund read as monetary, a unit-account fund under its ISIN. Nothing about the
+//! sign-in is stored, neither a session nor the password, so there is no scheduled sync: refreshing
+//! means signing in again. When the account asks for the authenticator code, the sign-in waits in
+//! memory only — the session cookies, never written down — until `/api/lucya/refresh/mfa` posts it
+//! or the attempt expires.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -25,8 +27,8 @@ use crate::http::json::{Errors, Json, Validate};
 use crate::http::rate_limit::policies;
 use crate::ledger::accounts;
 use crate::ledger::members;
-use crate::ledger::model::AccountType;
-use crate::native_sidecars::lucya::{self, CodeOutcome, Contract, MfaSession, SignIn};
+use crate::ledger::model::{AccountType, HoldingDraft, WealthTier, normalize_isin};
+use crate::native_sidecars::lucya::{self, CodeOutcome, Contract, MfaSession, SignIn, Support};
 use crate::routes::Routes;
 
 const PROVIDER: &str = "Lucya";
@@ -34,6 +36,11 @@ const EXTERNAL_ID_PREFIX: &str = "lucya_";
 const ACCOUNT_COLOR: &str = "#0f766e";
 /// The width of `account.name`.
 const ACCOUNT_NAME_MAX: usize = 100;
+/// The width of `account_holding.name`.
+const HOLDING_NAME_MAX: usize = 255;
+/// The ticker prefix for a line whose code is not an ISIN, so it never collides with a market
+/// ticker.
+const TICKER_PREFIX: &str = "LUCYA-";
 const AUTH_RATE_LIMITED: &str = "Too many Lucya sign-in attempts. Please wait before trying again.";
 /// A parked sign-in waits ten minutes for its code, as the Natixis attempts do.
 const PENDING_ATTEMPT_SECONDS: i64 = 600;
@@ -233,6 +240,7 @@ struct Imported {
     name: String,
     account_type: AccountType,
     value_eur: Decimal,
+    holdings: Vec<HoldingDraft>,
 }
 
 /// The envelope the page's wording names. An unknown one stops the whole import rather than being
@@ -249,7 +257,7 @@ fn account_type(kind: &str) -> Option<AccountType> {
     retirement.then_some(AccountType::Per)
 }
 
-fn prepare(contract: &Contract) -> AppResult<Imported> {
+fn prepare(contract: &Contract, synced_at: DateTime<Utc>) -> AppResult<Imported> {
     let account_type = account_type(&contract.kind).ok_or_else(|| {
         tracing::warn!("Lucya listed a contract of an unknown type");
         SyncError::with_code("UPSTREAM_FORMAT_CHANGED", "Unknown Lucya contract type")
@@ -259,18 +267,54 @@ fn prepare(contract: &Contract) -> AppResult<Imported> {
         name: contract.name.chars().take(ACCOUNT_NAME_MAX).collect(),
         account_type,
         value_eur: contract.value_eur,
+        holdings: contract
+            .supports
+            .iter()
+            .map(|support| to_holding(support, synced_at))
+            .collect(),
     })
+}
+
+/// One support as a holding line. The euro fund reads as monetary and, the page printing no units
+/// for it, as 1-EUR units of its value, as CORUM Life writes it; a unit-account fund keeps the
+/// account's tier, takes its ISIN as ticker when the code is one, and keeps the page's own cost
+/// basis per unit.
+fn to_holding(support: &Support, synced_at: DateTime<Utc>) -> HoldingDraft {
+    let isin = normalize_isin(support.code.as_deref());
+    let ticker = isin.clone().unwrap_or_else(|| {
+        let code = support.code.as_deref().unwrap_or(&support.name);
+        format!("{TICKER_PREFIX}{}", code.trim().to_uppercase())
+    });
+    let (quantity, current_price) = if support.euro_fund {
+        (support.amount_eur, Some(Decimal::ONE))
+    } else {
+        (support.units.unwrap_or_default(), support.nav_eur)
+    };
+    HoldingDraft {
+        ticker,
+        name: Some(support.name.chars().take(HOLDING_NAME_MAX).collect()),
+        quantity,
+        average_buy_in: support.average_buy_in_eur,
+        current_price,
+        quote_currency: Some("EUR".to_owned()),
+        provider_value_eur: Some(support.amount_eur),
+        provider_price_date: support.quoted_on,
+        provider_pnl_eur: None,
+        last_synced_at: Some(synced_at),
+        provider_wealth_tier: support.euro_fund.then_some(WealthTier::Monetary),
+        isin,
+    }
 }
 
 /// Writes the contracts in one transaction. Signing in is a deliberate act, so a listed contract
 /// the member had deleted comes back; an imported one the page no longer lists closes at zero.
 async fn import(state: &AppState, member_id: i64, contracts: &[Contract]) -> AppResult<()> {
+    let synced_at = state.clock.now();
     let contracts = contracts
         .iter()
-        .map(prepare)
+        .map(|contract| prepare(contract, synced_at))
         .collect::<AppResult<Vec<_>>>()?;
     let listed: HashSet<&str> = contracts.iter().map(|c| c.external_id.as_str()).collect();
-    let synced_at = state.clock.now();
 
     let mut tx = state.db.begin().await?;
     // Two refreshes of one member never interleave, so a contract is created once.
@@ -300,7 +344,15 @@ async fn import(state: &AppState, member_id: i64, contracts: &[Contract]) -> App
             // The page reports no cost basis: the value stands in, so no gain is invented.
             invested_eur: contract.value_eur,
         };
-        portfolio::write(state, &mut tx.as_handle(), member_id, &data, &[], synced_at).await?;
+        portfolio::write(
+            state,
+            &mut tx.as_handle(),
+            member_id,
+            &data,
+            &contract.holdings,
+            synced_at,
+        )
+        .await?;
     }
     for mut account in imported {
         let gone = account
@@ -334,6 +386,7 @@ async fn import(state: &AppState, member_id: i64, contracts: &[Contract]) -> App
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveDate;
 
     #[test]
     fn only_a_known_wording_names_an_envelope() {
@@ -348,5 +401,53 @@ mod tests {
         ] {
             assert_eq!(account_type(kind), expected, "{kind}");
         }
+    }
+
+    #[test]
+    fn a_support_becomes_a_holding_line() {
+        let synced_at = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        // The euro fund: monetary, in 1-EUR units of its value, its internal code as ticker.
+        let euro = to_holding(
+            &Support {
+                name: "LUCYA CNP EUROS B MAR26".into(),
+                code: Some("FG_CNP_350".into()),
+                amount_eur: Decimal::new(5_923_397, 2),
+                units: None,
+                nav_eur: None,
+                quoted_on: NaiveDate::from_ymd_opt(2026, 12, 18),
+                average_buy_in_eur: None,
+                euro_fund: true,
+            },
+            synced_at,
+        );
+        assert_eq!(euro.ticker, "LUCYA-FG_CNP_350");
+        assert_eq!(euro.quantity, Decimal::new(5_923_397, 2));
+        assert_eq!(euro.current_price, Some(Decimal::ONE));
+        assert_eq!(euro.provider_value_eur, Some(Decimal::new(5_923_397, 2)));
+        assert_eq!(euro.provider_wealth_tier, Some(WealthTier::Monetary));
+        assert_eq!(euro.isin, None);
+
+        // A unit-account fund: its ISIN as ticker and isin, the account's tier, the page's own
+        // cost basis per unit.
+        let fund = to_holding(
+            &Support {
+                name: "UBS Core MSCI World ETF USD acc".into(),
+                code: Some("IE00BD4TXV59".into()),
+                amount_eur: Decimal::new(9_504_160, 2),
+                units: Some(Decimal::new(24_463_734, 4)),
+                nav_eur: Some(Decimal::new(3_885, 2)),
+                quoted_on: NaiveDate::from_ymd_opt(2026, 12, 16),
+                average_buy_in_eur: Some(Decimal::new(3_796, 2)),
+                euro_fund: false,
+            },
+            synced_at,
+        );
+        assert_eq!(fund.ticker, "IE00BD4TXV59");
+        assert_eq!(fund.isin.as_deref(), Some("IE00BD4TXV59"));
+        assert_eq!(fund.quantity, Decimal::new(24_463_734, 4));
+        assert_eq!(fund.current_price, Some(Decimal::new(3_885, 2)));
+        assert_eq!(fund.average_buy_in, Some(Decimal::new(3_796, 2)));
+        assert_eq!(fund.provider_wealth_tier, None);
+        assert_eq!(fund.provider_value_eur, Some(Decimal::new(9_504_160, 2)));
     }
 }
