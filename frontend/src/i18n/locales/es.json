@@ -3930,7 +3930,13 @@
       "until": "Hasta {{date}}"
     },
     "summary": {
+      "gross": "Valor bruto",
       "net": "Valor neto",
+      "view": "Vista",
+      "views": {
+        "gross": "Bruto",
+        "net": "Neto"
+      },
       "debtShare": "{{pct}} del valor",
       "netHelpLabel": "¿Qué es el valor neto?",
       "netHelp": "Lo que es suyo: el valor de sus inmuebles menos el préstamo que queda por pagar.",

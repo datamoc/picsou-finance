@@ -3930,7 +3930,13 @@
       "until": "Bis {{date}}"
     },
     "summary": {
+      "gross": "Bruttowert",
       "net": "Nettowert",
+      "view": "Ansicht",
+      "views": {
+        "gross": "Brutto",
+        "net": "Netto"
+      },
       "debtShare": "{{pct}} des Werts",
       "netHelpLabel": "Was ist der Nettowert?",
       "netHelp": "Was Ihnen gehört: der Wert Ihrer Immobilien abzüglich des noch zu tilgenden Kredits.",

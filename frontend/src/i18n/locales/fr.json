@@ -4381,7 +4381,13 @@
       "until": "Jusqu'en {{date}}"
     },
     "summary": {
+      "gross": "Valeur brute",
       "net": "Valeur nette",
+      "view": "Vue",
+      "views": {
+        "gross": "Brut",
+        "net": "Net"
+      },
       "debtShare": "{{pct}} de la valeur",
       "netHelpLabel": "Qu'est-ce que la valeur nette ?",
       "netHelp": "Ce qui vous revient : la valeur de vos biens moins le crédit qu'il reste à rembourser.",

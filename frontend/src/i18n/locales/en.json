@@ -4381,7 +4381,13 @@
       "until": "Until {{date}}"
     },
     "summary": {
+      "gross": "Gross value",
       "net": "Net value",
+      "view": "View",
+      "views": {
+        "gross": "Gross",
+        "net": "Net"
+      },
       "debtShare": "{{pct}} of the value",
       "netHelpLabel": "What is net value?",
       "netHelp": "What is yours: the value of your property minus the loan still to repay.",

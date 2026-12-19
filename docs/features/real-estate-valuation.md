@@ -98,8 +98,9 @@ Daily snapshot job (unchanged) picks up the new balance -> gain curve for free
   The page draws one curve, the account's balance history; the chart of monthly valuations
   against the cost basis drew the same estimate a second time and is gone
 - `pages/accounts/summary-facts.ts` (`realEstateFacts`) — the roll-up, as figures under the
-  Accounts page's Real estate total: still owed and its share of the value, net value, the gain
-  over the purchase price, the monthly rent (see
+  Accounts page's Real estate total: still owed and its share of the value, net value (or gross
+  value when the summary is switched to the net view, which subtracts linked loans from the
+  headline and curve), the gain over the purchase price, the monthly rent (see
   [accounts-overview.md](./accounts-overview.md#summary-card)); it replaced the home page's
   property card, then the Accounts page's, in the 2026-12 redesign
 
