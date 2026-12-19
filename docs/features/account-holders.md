@@ -1,6 +1,6 @@
 # Feature: Account holders
 
-> Last updated: 2026-12-13
+> Last updated: 2026-12-19
 
 ## Context
 
@@ -19,8 +19,19 @@ other's, or both. Picsou only knew which member administers an account.
 it, and only an administrator may add a new name. Every account response carries `holders`.
 
 The account page has the picker (administrators, two members or more). The accounts list names
-the holders and offers a filter once the accounts are not all in the same name. The filter is
-local to the page and forgotten on leaving it.
+the holders.
+
+### Holder view
+
+Once the accounts are not all in the same name, the home and Accounts pages show one button per
+holder and one for everyone. The pick is shared by both pages, remembered in the profile store and
+cleared at logout or on a profile switch. A holder's view counts their accounts and the joint ones
+**in full**; everyone's view counts each account once.
+
+`GET /api/dashboard?holderId=` narrows the totals, curve and lists (`holders::retain_held`). Goals
+keep every account: they belong to the household. Analysis, budget and the other pages ignore the
+pick. A loan follows its own holders, so name the same ones on a property and its loan. Ownership
+shares still weigh by the profile's share, not the holder's.
 
 ## Technical choices
 
@@ -28,7 +39,7 @@ local to the page and forgotten on leaving it.
 |---|---|---|
 | Own table | A label must weigh and grant nothing | `account_ownership` |
 | Owner when no row | No backfill; only the other names need entering | Nameless accounts |
-| Filter in component state | A remembered filter would hide accounts | A persisted store |
+| Remembered pick, buttons always shown | One view across the home and Accounts pages; a pick nothing names any more is ignored | Component state per page |
 
 ## Gotchas / Pitfalls
 
@@ -51,3 +62,4 @@ local to the page and forgotten on leaving it.
 ## Links
 
 - ADR: [Account holders are a label](../decisions/2026-12-13-account-holders-label.md)
+- ADR: [The holder view is remembered](../decisions/2026-12-19-remembered-holder-view.md)

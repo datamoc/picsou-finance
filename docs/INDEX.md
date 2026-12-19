@@ -110,6 +110,7 @@
 | 2026-12-03 | [Yomoni assurance-vie sync](./decisions/2026-12-03-yomoni-sync.md) | Proposed |
 | 2026-12-03 | [The transaction hook lives under /mcp, behind the access key](./decisions/2026-12-03-transaction-hook-under-mcp.md) | Active |
 | 2026-12-13 | [Account holders are a label, apart from ownership shares and sharing](./decisions/2026-12-13-account-holders-label.md) | Active |
+| 2026-12-19 | [The holder view is remembered across pages and restarts](./decisions/2026-12-19-remembered-holder-view.md) | Active |
 | 2026-12-14 | [BuildKit layer caches in GHCR tags, not in the Actions cache](./decisions/2026-12-14-buildkit-layer-cache-in-ghcr.md) | Active |
 | 2026-12-14 | [Shared controls for direct bank connectors](./decisions/2026-12-14-connector-controls.md) | Active |
 | 2026-12-14 | [Share the scheduled import path for bank connectors](./decisions/2026-12-14-scheduled-sidecars.md) | Active |

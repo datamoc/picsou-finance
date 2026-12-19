@@ -5,6 +5,7 @@ import { TrendDown, TrendUp } from '@phosphor-icons/react'
 import { useAccounts } from '@/features/accounts/hooks'
 import { usePnl } from '@/features/dashboard/hooks'
 import { orderAccountsForList } from '@/features/accounts/display'
+import { isHeldBy } from '@/features/accounts/holder-view'
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
@@ -14,6 +15,8 @@ import type { Account } from '@/types/api'
 import type { Period } from '@/lib/periods'
 
 interface Props {
+  /** The holder the page is narrowed to; everyone's when absent. */
+  holderId?: number | null
   /** Accounts the dashboard knows carry holdings: only these get a performance line. */
   holdingAccountIds: ReadonlySet<number>
   /** Start of the selected range, `yyyy-MM-dd`; undefined for ALL (live PnL). */
@@ -23,7 +26,7 @@ interface Props {
 }
 
 /** The viewer's pinned accounts (issue #805), one compact card each. Renders nothing when none is pinned. */
-export function FavouriteAccounts({ holdingAccountIds, pnlFromDate, range }: Props) {
+export function FavouriteAccounts({ holderId = null, holdingAccountIds, pnlFromDate, range }: Props) {
   const { t } = useTranslation()
   const { data: accounts, isError, refetch } = useAccounts()
 
@@ -31,7 +34,7 @@ export function FavouriteAccounts({ holdingAccountIds, pnlFromDate, range }: Pro
     return <ErrorState title={t('common.error')} onRetry={() => void refetch()} />
   }
 
-  const pinned = orderAccountsForList(accounts?.filter(a => a.dashboardPinned && !a.hidden) ?? [])
+  const pinned = orderAccountsForList(accounts?.filter(a => a.dashboardPinned && !a.hidden && isHeldBy(a, holderId)) ?? [])
   if (pinned.length === 0) return null
 
   return (

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import type { ReactNode } from 'react'
+import { useProfileStore } from '@/stores/profile-store'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type {
@@ -881,6 +882,7 @@ describe('AccountsPage - account holders', () => {
   const other = { memberId: 2, displayName: 'Sacha', avatarColor: '#22c55e' }
 
   beforeEach(() => {
+    useProfileStore.getState().reset()
     useAccounts.mockReset()
     useHistory.mockReset()
     usePeerLoansOverview.mockReturnValue({ data: undefined })

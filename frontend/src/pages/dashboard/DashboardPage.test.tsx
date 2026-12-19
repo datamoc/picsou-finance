@@ -22,6 +22,8 @@ const hooks = vi.hoisted(() => ({
   useMonthOutlook: vi.fn(),
 }))
 
+vi.mock('@/features/accounts/hooks', () => ({ useAccounts: () => ({ data: [], isPending: false }) }))
+
 vi.mock('@/features/dashboard/hooks', () => ({ useDashboard: hooks.useDashboard }))
 vi.mock('@/features/history/hooks', () => ({ useHistory: hooks.useHistory }))
 vi.mock('@/features/sync/hooks', () => ({ useBankSyncStatus: hooks.useBankSyncStatus }))
@@ -233,13 +235,13 @@ describe('DashboardPage period', () => {
 
   it('reads net worth up to a year from the dashboard payload, and asks the history only for everything', () => {
     renderDashboard()
-    expect(hooks.useDashboard).toHaveBeenLastCalledWith()
+    expect(hooks.useDashboard).toHaveBeenLastCalledWith(undefined, null, true)
     expect(hooks.useHistory.mock.calls.at(-1)?.[3]).toBe(false)
 
     fireEvent.click(radio('dashboard.periods.ALL'))
     expect(hooks.useHistory.mock.calls.at(-1)?.[1]).toBe(1200)
     expect(hooks.useHistory.mock.calls.at(-1)?.[3]).toBe(true)
-    expect(hooks.useDashboard).toHaveBeenLastCalledWith()
+    expect(hooks.useDashboard).toHaveBeenLastCalledWith(undefined, null, true)
   })
 
   it('measures the change from the first reading of the period, and names the period', () => {

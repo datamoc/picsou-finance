@@ -10,10 +10,12 @@ function sameAccountIds(previous: unknown, current: readonly number[]): boolean 
   )
 }
 
-export function useDashboard(range?: string) {
+export function useDashboard(range?: string, holderId: number | null = null, enabled = true) {
+  const base = range ? ['dashboard', range] : ['dashboard']
   return useQuery({
-    queryKey: range ? ['dashboard', range] : ['dashboard'],
-    queryFn: () => dashboardApi.get(range),
+    queryKey: holderId === null ? base : [...base, { holderId }],
+    queryFn: () => dashboardApi.get(range, holderId),
+    enabled,
     staleTime: QUERY_STALE_TIMES.dashboard,
   })
 }

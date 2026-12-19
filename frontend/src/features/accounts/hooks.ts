@@ -720,7 +720,8 @@ export function useUpdateHolders() {
   return useInvalidatingMutation({
     mutationFn: ({ id, memberIds }: { id: number; memberIds: number[] }) =>
       accountsApi.updateHolders(id, memberIds),
-    invalidates: () => [['accounts']],
+    // The home page narrowed to a holder counts different accounts afterwards.
+    invalidates: () => [['accounts'], ['dashboard']],
   })
 }
 

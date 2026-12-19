@@ -63,6 +63,19 @@ impl Params {
         }
     }
 
+    /// An optional Long; an empty value is null.
+    pub fn long(&self, name: &str) -> Result<Option<i64>, AppError> {
+        match self.first(name) {
+            None => Ok(None),
+            Some(v) if v.trim().is_empty() => Ok(None),
+            Some(v) => v
+                .trim()
+                .parse()
+                .map(Some)
+                .map_err(|_| Self::mismatch(name, v)),
+        }
+    }
+
     /// An optional ISO date; an empty value is null.
     pub fn date(&self, name: &str) -> Result<Option<NaiveDate>, AppError> {
         match self.first(name) {

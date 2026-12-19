@@ -20,8 +20,10 @@ export interface PnlData {
 }
 
 export const dashboardApi = {
-  get: (range?: string) =>
-    api.get<DashboardData>('/dashboard', { params: range ? { range } : {} }).then(r => r.data),
+  get: (range?: string, holderId?: number | null) =>
+    api.get<DashboardData>('/dashboard', {
+      params: { ...(range ? { range } : {}), ...(holderId ? { holderId } : {}) },
+    }).then(r => r.data),
 
   getIntraday: (accountIds: number[]) =>
     api.get<IntradayPoint[]>('/history/net-worth/intraday', {

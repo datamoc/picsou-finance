@@ -10,6 +10,10 @@ import { useDashboard } from '@/features/dashboard/hooks'
 import { useBankSyncStatus } from '@/features/sync/hooks'
 import { useRecurring, useUncategorized } from '@/features/budget/hooks'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { HolderViewSelector } from '@/components/shared/HolderViewSelector'
+import { useAccounts } from '@/features/accounts/hooks'
+import { useHolderView } from '@/features/accounts/holder-view'
+import { useProfileStore } from '@/stores/profile-store'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { lazyWithRetry } from '@/lib/chunk-reload'
 import { ArrowsClockwise, Plus } from '@phosphor-icons/react'
@@ -54,7 +58,11 @@ export function DashboardPage() {
   const [wealthMode, setWealthMode] = useState<WealthMode>('net')
   const mountSyncModal = showSyncModal || hasActiveSync
 
-  const { data, isLoading, isError, refetch } = useDashboard()
+  const { data: accounts, isPending: isAccountsPending } = useAccounts()
+  const holderView = useHolderView(accounts)
+  // A remembered pick waits for the accounts, which say whether that holder still exists.
+  const pickedHolder = useProfileStore((s) => s.holderId)
+  const { data, isLoading, isError, refetch } = useDashboard(undefined, holderView.holderId, pickedHolder === null || !isAccountsPending)
   const { data: bankConnections } = useBankSyncStatus()
   const { data: uncategorized } = useUncategorized()
   // The whole list, the query the Recurring page reads, so answering there updates this line.
@@ -155,8 +163,10 @@ export function DashboardPage() {
     <div className="@container space-y-6">
       {header}
 
+      <HolderViewSelector {...holderView} />
+
       {/* First-account call to action for an empty space */}
-      {hasNoAccounts && (
+      {hasNoAccounts && holderView.holderId === null && (
         <AstryxCard padding={5}>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1">
@@ -190,7 +200,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <FavouriteAccounts holdingAccountIds={holdingAccountIds} pnlFromDate={pnlFromDate(range, now)} range={range} />
+      <FavouriteAccounts holderId={holderView.holderId} holdingAccountIds={holdingAccountIds} pnlFromDate={pnlFromDate(range, now)} range={range} />
 
       {/* Real estate, SCPI and the list of positions left this page for Accounts, where the
           properties and the investment accounts are listed. */}

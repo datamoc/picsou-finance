@@ -144,7 +144,9 @@ pub async fn get_dashboard(
     auth: Auth,
     RawQuery(query): RawQuery,
 ) -> AppResult<axum::Json<DashboardResponse>> {
-    let range = Params::parse(query.as_deref()).string("range");
+    let params = Params::parse(query.as_deref());
+    let range = params.string("range");
+    let holder = params.long("holderId")?;
     let member_id = auth.member_id;
     let today = state.clock.today();
     let prices = &*state.ledger.prices;
@@ -155,6 +157,11 @@ pub async fn get_dashboard(
     let shares = access::shares_for(&mut conn, &visible, member_id).await?;
     let batch = valuation::ValuationBatch::load(&mut conn, &visible).await?;
     valuation::prefetch_batch(prices, &visible, &batch, today).await;
+    // Goals belong to the household: they keep every account under any holder's view.
+    let visible_ids: HashSet<i64> = visible.iter().map(|a| a.id).collect();
+    if let Some(holder) = holder {
+        super::holders::retain_held(&mut conn, &mut visible, holder).await?;
+    }
     let holding_counts: HashMap<i64, usize> = visible
         .iter()
         .map(|a| (a.id, batch.holdings.get(&a.id).map_or(0, Vec::len)))
@@ -337,7 +344,6 @@ pub async fn get_dashboard(
                 .filter(|_| a.account_type == AccountType::CreditCard),
         });
     }
-    let visible_ids: HashSet<i64> = visible.iter().map(|a| a.id).collect();
     let goal_summaries = state
         .accounts
         .goals

@@ -1,0 +1,1 @@
+- **One view per account holder.** The home and Accounts pages show the accounts of one holder, joint ones counted in full, or everyone's. The choice is remembered.

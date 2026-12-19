@@ -125,3 +125,34 @@ async fn only_an_administrator_adds_a_new_holder() {
     let own = put(&spouse, account, &[f.spouse]).await;
     assert_eq!(own.status, 200, "{}", own.text());
 }
+
+#[tokio::test]
+async fn the_dashboard_of_a_holder_counts_their_accounts_and_the_joint_one_in_full() {
+    let f = fixture().await;
+    let mut draft = NewAccount::new(f.me, "Joint", AccountType::Savings);
+    draft.is_manual = true;
+    draft.current_balance = "500".parse().unwrap();
+    let joint = accounts::insert(&f.app.state.db, &draft, chrono::DateTime::UNIX_EPOCH)
+        .await
+        .expect("account")
+        .id;
+    assert_eq!(put(&f.admin, joint, &[f.me, f.spouse]).await.status, 200);
+
+    let net = async |path: String| get(&f.admin, &path).await["totalNetWorth"].as_f64();
+    assert_eq!(net("/api/dashboard".to_owned()).await, Some(1500.0));
+    let mine = format!("/api/dashboard?holderId={}", f.me);
+    assert_eq!(net(mine).await, Some(1500.0));
+    let theirs = format!("/api/dashboard?holderId={}", f.spouse);
+    assert_eq!(net(theirs.clone()).await, Some(500.0));
+    let assets = get(&f.admin, &theirs).await["assets"].clone();
+    assert_eq!(assets.as_array().map(Vec::len), Some(1));
+    assert_eq!(assets[0]["accountId"], joint);
+
+    // Naming another member as the holder shows nothing of their accounts.
+    let spouse = f.app.login("spouse", "password-1234").await;
+    let peeked = get(&spouse, &format!("/api/dashboard?holderId={}", f.me)).await;
+    assert_eq!(peeked["assets"], json!([]));
+
+    let refused = f.admin.get("/api/dashboard?holderId=me").send().await;
+    assert_eq!(refused.status, 400, "{}", refused.text());
+}

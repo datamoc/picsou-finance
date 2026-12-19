@@ -15,6 +15,7 @@ use crate::auth::{Auth, Role};
 use crate::db::{self, AsDbHandle, DbFromRow, DbHandle};
 use crate::error::{AppError, AppResult};
 use crate::http::json::Path;
+use crate::ledger::model::Account;
 use crate::ledger::{access, members};
 
 #[derive(Debug, Clone, PartialEq, Serialize, DbFromRow)]
@@ -47,6 +48,22 @@ pub async fn of_accounts(
         out.entry(row.account_id).or_default().push(row);
     }
     Ok(out)
+}
+
+/// Narrows `accounts` to those in `holder`'s name. It only removes, so it grants nothing.
+pub async fn retain_held(
+    conn: &mut DbHandle<'_>,
+    accounts: &mut Vec<Account>,
+    holder: i64,
+) -> sqlx::Result<()> {
+    let ids: Vec<i64> = accounts.iter().map(|a| a.id).collect();
+    let holders = of_accounts(conn, &ids).await?;
+    accounts.retain(|a| {
+        holders
+            .get(&a.id)
+            .is_some_and(|names| names.iter().any(|h| h.member_id == holder))
+    });
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

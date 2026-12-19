@@ -9,6 +9,8 @@ import {
   useSetListCollapsed,
 } from '@/features/accounts/hooks'
 import { orderAccountsForList, splitCollapsed } from '@/features/accounts/display'
+import { isHeldBy, useHolderView } from '@/features/accounts/holder-view'
+import { HolderViewSelector } from '@/components/shared/HolderViewSelector'
 import { useHistory } from '@/features/history/hooks'
 import type { NetWorthPoint } from '@/features/history/api'
 import { useSavingsSuggestions } from '@/features/savings/hooks'
@@ -82,9 +84,9 @@ export function AccountsPage() {
   const [showExportModal, setShowExportModal] = useState(false)
   const [showScpiModal, setShowScpiModal] = useState(false)
   const [selectedFilter, setFilter] = useState<AssetFilter>('ALL')
-  // The co-holders the accounts name: the list, the totals and the tabs follow the pick.
-  // Component-local on purpose (ADR 2026-04-05): a remembered filter would hide accounts.
-  const [holderId, setHolderId] = useState<number | null>(null)
+  // The holder picked: the list, the totals and the tabs follow it, here and on the home page.
+  const holderView = useHolderView(accounts)
+  const { holderId } = holderView
   // A type is offered once the member has an account of it, in the list's order. An empty type
   // had its own tab behind a "More" menu; everything it led to (a property, a loan to a relative)
   // is in "Add an account".
@@ -125,18 +127,9 @@ export function AccountsPage() {
     () => new Map((peerLoansOverview.data?.loans ?? []).map((loan) => [loan.accountId, loan])),
     [peerLoansOverview.data],
   )
-  // The co-holders the accounts name, once each and in a stable order: the filter below picks
-  // one of them. One holder only, and there is nothing to filter by.
-  const holders = useMemo(() => {
-    const byId = new Map((accounts ?? []).flatMap((a) => a.holders ?? []).map((h) => [h.memberId, h]))
-    return [...byId.values()].sort((a, b) => a.memberId - b.memberId)
-  }, [accounts])
-  const showHolders = holders.length > 1
   const heldAccounts = useMemo(
-    () => holderId === null || !showHolders
-      ? accounts
-      : accounts?.filter((a) => a.holders?.some((h) => h.memberId === holderId)),
-    [accounts, holderId, showHolders],
+    () => holderId === null ? accounts : accounts?.filter((a) => isHeldBy(a, holderId)),
+    [accounts, holderId],
   )
   const visibleAccounts = useMemo(() => {
     if (!heldAccounts) return heldAccounts
@@ -393,22 +386,7 @@ export function AccountsPage() {
         </TabList>
       )}
 
-      {/* One button per co-holder once several people share the accounts: the list, the totals
-          and the summary below all follow the pick, like the type tabs above them. */}
-      {showHolders && (
-        <div role="group" aria-label={t('accounts.holders.title')} className="flex flex-wrap items-center gap-2">
-          {[{ memberId: null, displayName: t('accounts.holders.all') }, ...holders].map((holder) => (
-            <Button
-              key={holder.memberId ?? 'all'}
-              label={holder.displayName}
-              variant={holderId === holder.memberId ? 'primary' : 'secondary'}
-              size="sm"
-              aria-pressed={holderId === holder.memberId}
-              onClick={() => setHolderId(holder.memberId)}
-            />
-          ))}
-        </div>
-      )}
+      <HolderViewSelector {...holderView} />
 
       {/* A tab panel only under tabs: without them it is a plain block, not a panel of nothing. */}
       <div
@@ -464,7 +442,7 @@ export function AccountsPage() {
             <AccountGroupList
               groups={listGroups}
               showHeadings={filter === 'ALL'}
-              showHolders={showHolders}
+              showHolders={holderView.holders.length > 1}
               peerLoans={peerLoansById}
               arrange={reorderActive ? {
                 onMove: moveAccount,
