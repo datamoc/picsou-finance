@@ -4,4 +4,6 @@
   if (dark) document.documentElement.classList.add('dark')
   // Astryx draws native controls from data-theme; without it a dark OS darkens them on a light page.
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+  var rainbow = localStorage.getItem('palette') === 'rainbow'
+  document.documentElement.setAttribute('data-palette', rainbow ? 'rainbow' : 'green')
 })()

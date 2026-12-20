@@ -36,6 +36,16 @@ describe('AppearanceSection', () => {
     expect(storage.get('theme')).toBe('dark')
   })
 
+  it('switches the charts to rainbow colours, and keeps them for the next visit', () => {
+    render(<AppearanceSection />)
+    expect(within(group('settings.chartColors')).getByRole('radio', { name: 'settings.chartColorsGreen' })).toBeChecked()
+
+    fireEvent.click(within(group('settings.chartColors')).getByRole('radio', { name: 'settings.chartColorsRainbow' }))
+
+    expect(document.documentElement.dataset.palette).toBe('rainbow')
+    expect(storage.get('palette')).toBe('rainbow')
+  })
+
   it('switches the language and the date format from their own controls', () => {
     render(<AppearanceSection />)
 

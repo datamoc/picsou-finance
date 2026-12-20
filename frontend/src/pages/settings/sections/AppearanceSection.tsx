@@ -5,7 +5,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { SUPPORTED_LOCALES, resolveLocale } from '@/i18n/locales'
-import { type Theme, applyTheme, getStoredTheme } from '@/lib/theme'
+import { type Palette, type Theme, applyPalette, applyTheme, getStoredPalette, getStoredTheme } from '@/lib/theme'
 import { formatDate, getLocale } from '@/lib/utils'
 import { useAppStore, type DateFormat } from '@/stores/app-store'
 
@@ -28,7 +28,7 @@ function Choice({ label, hint, children }: { label: string; hint?: ReactNode; ch
 }
 
 /**
- * How Picsou looks: the theme, the language and how dates are written, each applied as it is
+ * How Picsou looks: the theme, the chart colours, the language and how dates are written, each applied as it is
  * picked. Hiding the amounts left this section for the eye in the frame, reachable from every page.
  */
 export function AppearanceSection() {
@@ -44,6 +44,11 @@ export function AppearanceSection() {
   useEffect(() => {
     applyTheme(theme)
   }, [theme])
+
+  const [palette, setPalette] = useState<Palette>(getStoredPalette)
+  useEffect(() => {
+    applyPalette(palette)
+  }, [palette])
 
   // i18next persists the choice itself (localStorage key "picsou-locale"); the state only keeps
   // the control on the language just picked while the translations load.
@@ -65,6 +70,12 @@ export function AppearanceSection() {
               <SegmentedControlItem value="light" label={t('settings.themeLight')} />
               <SegmentedControlItem value="dark" label={t('settings.themeDark')} />
               <SegmentedControlItem value="system" label={t('settings.themeSystem')} />
+            </SegmentedControl>
+          </Choice>
+          <Choice label={t('settings.chartColors')}>
+            <SegmentedControl label={t('settings.chartColors')} value={palette} onChange={(v) => setPalette(v as Palette)} layout="fill">
+              <SegmentedControlItem value="green" label={t('settings.chartColorsGreen')} />
+              <SegmentedControlItem value="rainbow" label={t('settings.chartColorsRainbow')} />
             </SegmentedControl>
           </Choice>
           <Choice label={t('settings.language')}>

@@ -4,7 +4,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { useProjectionDateLabel } from '@/features/analysis/hooks'
 import { useMoney } from '@/hooks/use-money'
-import { sliceColor } from '@/lib/chart-palette'
+import { sliceColor, tierSlice } from '@/lib/chart-palette'
 import { formatPercent } from '@/lib/utils'
 import type { AllocationPoint, WealthTier } from '@/types/api'
 import { AXIS_PROPS, ticksWidth } from '@/lib/chart-axis'
@@ -23,14 +23,8 @@ const TIER_ORDER: WealthTier[] = [
   'ALTERNATIVE',
 ]
 
-/**
- * Steps of the slice ramp spread over its whole length, deepest at the bottom: seven stacked
- * bands need two steps between neighbours to stay apart, and the order of the greens follows
- * the order of the stack. The tier's name in the table beside each swatch carries its identity.
- */
-const TIER_STEP = [0, 2, 3, 5, 6, 8, 9]
 const TIER_COLOR: Record<WealthTier, string> = Object.fromEntries(
-  TIER_ORDER.map((tier, i) => [tier, sliceColor(TIER_STEP[i])]),
+  TIER_ORDER.map((tier) => [tier, sliceColor(tierSlice(tier))]),
 ) as Record<WealthTier, string>
 
 /**

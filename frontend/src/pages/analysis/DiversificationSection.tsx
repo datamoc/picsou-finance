@@ -9,7 +9,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Text } from '@astryxdesign/core/Text'
 import { CardHeader } from '@/components/shared/CardHeader'
 import { useMoney } from '@/hooks/use-money'
-import { OTHERS_SLICE_COLOR, sliceColor } from '@/lib/chart-palette'
+import { OTHERS_SLICE_COLOR, barRank, sliceColor } from '@/lib/chart-palette'
 import { cn, formatDecimal, formatPercent, translateInsightLabel } from '@/lib/utils'
 import { useRefreshSecurityProfiles } from '@/features/analysis/hooks'
 import { HoldingClassificationModal } from './HoldingClassificationModal'
@@ -150,6 +150,7 @@ function SliceRow({ item }: { item: ChartItem }) {
       </span>
       <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-[var(--color-border-emphasized)]">
         <span
+          data-rank={isRemainder ? undefined : barRank(item.index)}
           className={cn(
             'block h-full min-w-1 rounded-full',
             isRemainder ? 'bg-muted-foreground' : 'bg-[var(--color-accent)]',

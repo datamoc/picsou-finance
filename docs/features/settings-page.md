@@ -40,7 +40,8 @@ became (`system` is now Diagnostics), keeping the state that carries where Back 
 
 Sections:
 
-- **Appearance** (`AppearanceSection.tsx`): theme, language and date format, each an Astryx
+- **Appearance** (`AppearanceSection.tsx`): theme, chart colours (green or rainbow, kept on this
+  device, [ADR](../decisions/2026-12-20-opt-in-rainbow-charts.md)), language and date format, each an Astryx
   `SegmentedControl` applied as it is picked, with today's date written in the format chosen. The
   desktop app's advanced-mode switch is here. Hiding the amounts left: the eye in the frame does it
   from every page ([privacy-mode.md](./privacy-mode.md)).

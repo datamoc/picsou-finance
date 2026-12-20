@@ -63,6 +63,14 @@ describe('PyramidSection', () => {
     expect(screen.queryByText('analysis.tiers.SAFETY_NET')).not.toBeInTheDocument()
   })
 
+  it('gives a tier the same rank as its band on the Projection tab, so one colour follows it', () => {
+    render(<PyramidSection pyramid={pyramid()} />)
+
+    const rankOf = (tier: string) => screen.getByText(`analysis.tiers.${tier}`).closest('li')?.dataset.rank
+    // The bands' slices (tierSlice), counted from 1.
+    expect([rankOf('REAL_ESTATE'), rankOf('EQUITY'), rankOf('CRYPTO')]).toEqual(['6', '7', '9'])
+  })
+
   it('leads with the cushion when it falls short, before money to move', () => {
     render(
       <PyramidSection

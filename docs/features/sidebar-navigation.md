@@ -10,6 +10,13 @@ menu as a drawer behind the tab bar's **More** button. The redesign audit (2026-
 frame named seven destinations at once on a phone, with icons only, and put the privacy eye out
 of reach there; the tab bar and the top bar answer both.
 
+## Page width
+
+The page column follows the window up to 120rem (1920 px, `max-w-[120rem]` in `AppLayout`) and is
+centred beyond. It stopped at 80rem until 2026-12-19, which left about 500 px of grey on each side
+of a maximised window on a 4K screen. The cap stays so that a label and its amount do not drift
+too far apart. `e2e/wide-screen.spec.ts` guards it.
+
 ## How it works
 
 ### The menu (1024 px and wider)
@@ -224,6 +231,8 @@ The app shell scrolls one element: AppShell's main region (`role="main"`,
   with a 34 px safe area, set through Chromium's `Emulation.setSafeAreaInsetsOverride`), the bar
   spans the screen while content keeps its 16 px gutter, More reaches Family and the drawer
   closes on the way, and the eye is on screen on every page.
+- `frontend/e2e/wide-screen.spec.ts` checks that at 2560 px the page column takes more than 80% of
+  the room beside the menu.
 - `frontend/e2e/app-shell-scroll.spec.ts` checks, with Chromium drawing scrollbars, that the
   document never scrolls and no element reserves room for a bar on four long pages at 1480×900,
   in a 1280×600 window (the menu scrolls and the account menu stays reachable) and on a phone;

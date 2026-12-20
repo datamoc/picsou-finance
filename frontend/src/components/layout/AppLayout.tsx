@@ -54,7 +54,7 @@ export function AppLayout() {
             the document, which then scrolls too. Below 1024 px the 5rem bottom padding holds the
             fixed tab bar (57 px) and leaves the last card at least 16 px above it, plus the
             safe area (e2e/mobile-layout). */}
-        <div className="relative mx-auto flex min-h-full w-full max-w-7xl flex-col px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 lg:px-8 lg:pt-6 lg:pb-8">
+        <div className="relative mx-auto flex min-h-full w-full max-w-[120rem] flex-col px-4 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 lg:px-8 lg:pt-6 lg:pb-8">
           <DesktopUpdateBanner />
           <Outlet />
         </div>

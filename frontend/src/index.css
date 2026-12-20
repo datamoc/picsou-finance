@@ -212,6 +212,35 @@
     --sidebar-ring: oklch(0.75 0.13 166);
 }
 
+/* The rainbow palette, a choice of Settings > Appearance: one hue per category where the default
+   is a ramp of one green. The same colours serve both themes (this selector outweighs .dark), all
+   light enough for one dark ink on any slice. A bar marked data-rank takes its rank's colour in
+   place of the accent. */
+:root[data-palette='rainbow'] {
+    --slice-1: oklch(0.68 0.19 30);
+    --slice-2: oklch(0.75 0.16 58);
+    --slice-3: oklch(0.84 0.16 92);
+    --slice-4: oklch(0.73 0.17 145);
+    --slice-5: oklch(0.76 0.12 192);
+    --slice-6: oklch(0.7 0.14 245);
+    --slice-7: oklch(0.66 0.15 282);
+    --slice-8: oklch(0.69 0.18 315);
+    --slice-9: oklch(0.72 0.17 355);
+    --slice-10: oklch(0.7 0.06 60);
+    --slice-ink-strong: oklch(0.2 0 0);
+    --slice-ink-soft: oklch(0.2 0 0);
+}
+:root[data-palette='rainbow'] [data-rank='1'] { --color-accent: var(--slice-1); }
+:root[data-palette='rainbow'] [data-rank='2'] { --color-accent: var(--slice-2); }
+:root[data-palette='rainbow'] [data-rank='3'] { --color-accent: var(--slice-3); }
+:root[data-palette='rainbow'] [data-rank='4'] { --color-accent: var(--slice-4); }
+:root[data-palette='rainbow'] [data-rank='5'] { --color-accent: var(--slice-5); }
+:root[data-palette='rainbow'] [data-rank='6'] { --color-accent: var(--slice-6); }
+:root[data-palette='rainbow'] [data-rank='7'] { --color-accent: var(--slice-7); }
+:root[data-palette='rainbow'] [data-rank='8'] { --color-accent: var(--slice-8); }
+:root[data-palette='rainbow'] [data-rank='9'] { --color-accent: var(--slice-9); }
+:root[data-palette='rainbow'] [data-rank='10'] { --color-accent: var(--slice-10); }
+
 @utility cn-font-heading {
   font-family: var(--font-heading);
   letter-spacing: -0.01em;

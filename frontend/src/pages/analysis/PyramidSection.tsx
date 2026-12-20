@@ -11,6 +11,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { CardHeader } from '@/components/shared/CardHeader'
 import { formatDecimal, formatPercent } from '@/lib/utils'
 import { useMoney } from '@/hooks/use-money'
+import { barRank, tierSlice } from '@/lib/chart-palette'
 import type { WealthAlert, WealthPyramid, WealthTierLine } from '@/types/api'
 
 /** Gap in points beyond which a tier's distance to its target is worth saying in euros. */
@@ -106,7 +107,8 @@ function Alerts({ alerts }: { alerts: WealthAlert[] }) {
 /**
  * One investment tier: its share against the target marked on the same bar, its value, and,
  * once the gap is worth acting on, that gap in euros, which a member can act on where "−6.4
- * points" is not. Every bar is the app's one green: the name on each row says which tier it is.
+ * points" is not. Every bar is the app's one green, unless the member chose the rainbow palette:
+ * the name on each row says which tier it is.
  */
 function TierRow({ line }: { line: WealthTierLine }) {
   const { t } = useTranslation()
@@ -118,7 +120,7 @@ function TierRow({ line }: { line: WealthTierLine }) {
   const targetPercent = formatPercent(line.targetPercent, { fractionDigits: 0 })
 
   return (
-    <li className="flex flex-col gap-2 border-b border-border py-3.5 first:pt-0 last:border-b-0 last:pb-0">
+    <li data-rank={barRank(tierSlice(line.tier))} className="flex flex-col gap-2 border-b border-border py-3.5 first:pt-0 last:border-b-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
         <Text weight="medium" className="min-w-0">{name}</Text>
         <Text weight="semibold" hasTabularNumbers>{formatPercent(line.actualPercent)}</Text>

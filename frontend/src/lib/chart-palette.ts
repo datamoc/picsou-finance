@@ -1,3 +1,5 @@
+import type { WealthTier } from '@/types/api'
+
 /**
  * Solid, theme-stable colours for proportional bars, donuts and treemaps.
  *
@@ -37,3 +39,29 @@ export function sliceInk(index: number): string {
 
 /** The remainder a top-N breakdown does not name. */
 export const OTHERS_SLICE_COLOR = 'color-mix(in oklab, var(--color-muted-foreground) 30%, transparent)'
+
+/**
+ * The `data-rank` of the bar at `index` in a ranked list. The bar stays the app's accent, unless
+ * the rainbow palette gives each rank a colour of its own (`index.css`).
+ */
+export function barRank(index: number): number {
+  return Math.min(Math.max(index, 0), SLICE_PALETTE.length - 1) + 1
+}
+
+/**
+ * The slice each wealth tier takes, spread over the whole ramp so seven stacked bands stay apart.
+ * The tier decides, not its place in one list, so a tier keeps its colour from screen to screen.
+ */
+const TIER_SLICE: Record<WealthTier, number> = {
+  SAFETY_NET: 0,
+  MONETARY: 2,
+  BONDS: 3,
+  REAL_ESTATE: 5,
+  EQUITY: 6,
+  CRYPTO: 8,
+  ALTERNATIVE: 9,
+}
+
+export function tierSlice(tier: WealthTier): number {
+  return TIER_SLICE[tier]
+}

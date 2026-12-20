@@ -16,6 +16,19 @@ export function applyTheme(theme: Theme) {
   localStorage.setItem('theme', theme)
 }
 
+/** The colours of the charts that tell categories apart: the app's green ramp, or a rainbow. */
+export type Palette = 'green' | 'rainbow'
+
+export function getStoredPalette(): Palette {
+  return localStorage.getItem('palette') === 'rainbow' ? 'rainbow' : 'green'
+}
+
+export function applyPalette(palette: Palette) {
+  // index.css does the rest; public/theme-init.js writes the same before the first paint.
+  document.documentElement.dataset.palette = palette
+  localStorage.setItem('palette', palette)
+}
+
 export function initSystemThemeListener() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (getStoredTheme() === 'system') applyTheme('system')
