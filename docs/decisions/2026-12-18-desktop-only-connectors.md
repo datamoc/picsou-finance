@@ -56,3 +56,9 @@ without touching the inventory that Docker and Helm rely on.
 - `backend-rs/src/config.rs`: `DESKTOP_ONLY_SIDECARS`, merged into `Config::sidecars` when its variable is
   set; a unit test pins the behaviour.
 - Details for the first such connector: [credit-agricole.md](../features/credit-agricole.md).
+
+## Update 2026-12-20: upstream added a Crédit Agricole sidecar
+
+The original project now ships `services/credit-agricole-auth` with its row in `sidecars.tsv`. It speaks another
+protocol than the Desktop window, so `Config` still gives a Desktop-only name no default URL. The row, image and
+Compose entry are kept as merged; the connector here does not call them.

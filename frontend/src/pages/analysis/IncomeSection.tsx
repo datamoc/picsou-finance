@@ -111,7 +111,7 @@ export function IncomeSection() {
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {t('income.monthlyAvg')}: {money.amount(data.monthlyAverageEur, 'EUR')}
+                  {t('common.labelColon', { label: t('income.monthlyAvg') })} {money.amount(data.monthlyAverageEur, 'EUR')}
                 </p>
               </CardContent>
             </Card>

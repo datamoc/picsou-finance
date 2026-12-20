@@ -696,10 +696,10 @@ pub const NATIVE_SIDECAR_SERVICES: &[&str] = &[
     "sofidy-auth",
 ];
 
-/// Connectors whose sign-in exists only in Picsou Desktop (a native WebView window): service name and
-/// URL variable. They have no Docker image, Compose service or Helm entry, so they are not rows of
-/// sidecars.tsv and have no default URL: the Desktop shell sets the variable, and without it
-/// `Config::sidecar_url` answers `None`, which the connector reports as unavailable here.
+/// Connectors whose backend speaks only to the Desktop shell's window: service name and URL
+/// variable. They have no default URL: the shell sets the variable, and without it
+/// `Config::sidecar_url` answers `None`, which the connector reports as unavailable here. A row
+/// of the same name in sidecars.tsv is upstream's own sidecar, which this connector does not call.
 pub const DESKTOP_ONLY_SIDECARS: &[[&str; 2]] =
     &[["credit-agricole-auth", "CREDIT_AGRICOLE_AUTH_URL"]];
 
@@ -915,6 +915,12 @@ impl Config {
 
         let native_sidecars = bool_or(env, "APP_NATIVE_SIDECARS", false)?;
         let sidecars = sidecars()
+            // A Desktop-only connector takes no default URL, whatever sidecars.tsv says.
+            .filter(|[name, ..]| {
+                !DESKTOP_ONLY_SIDECARS
+                    .iter()
+                    .any(|[desktop, _]| desktop == name)
+            })
             .map(|[name, var, prod, dev_url]| {
                 let value = match env.get(var) {
                     Some(v) => v.to_owned(),

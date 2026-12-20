@@ -55,7 +55,8 @@ describe('PyramidSection', () => {
     render(<PyramidSection pyramid={pyramid()} />)
 
     expect(screen.getByText('analysis.balance.conclusion.onTarget')).toBeInTheDocument()
-    expect(screen.getByText('analysis.balance.score:100')).toBeInTheDocument()
+    // The note and its parts, one a line.
+    expect(document.querySelector('[data-fact="score"] dd')).toHaveTextContent('analysis.balance.outOf100:100')
     for (const tier of ['BONDS', 'REAL_ESTATE', 'EQUITY', 'CRYPTO', 'ALTERNATIVE']) {
       expect(screen.getByText(`analysis.tiers.${tier}`)).toBeInTheDocument()
     }
@@ -136,7 +137,7 @@ describe('PyramidSection', () => {
     )
 
     expect(screen.getByText('analysis.balance.conclusion.notRated')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'analysis.balance.howTitle' }))
+    // Both parts of the note say so, on lines of their own, with nothing to open first.
     expect(screen.getAllByText('analysis.score.notRated')).toHaveLength(2)
     expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument()
   })
@@ -153,9 +154,9 @@ describe('PyramidSection', () => {
       />,
     )
 
-    expect(screen.getByText(/^analysis\.balance\.below:/)).toHaveTextContent(/33\D?333/)
+    expect(screen.getByText(/^analysis\.balance\.belowTarget:/)).toHaveTextContent(/33\D?333/)
     // A 2-point drift is noise, not advice.
-    expect(screen.queryByText(/^analysis\.balance\.above:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^analysis\.balance\.aboveTarget:/)).not.toBeInTheDocument()
   })
 
   it('surfaces the excess cushion as money to redeploy', () => {

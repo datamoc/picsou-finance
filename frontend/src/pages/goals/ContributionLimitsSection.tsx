@@ -234,7 +234,7 @@ function ContributionLimitsSectionInner() {
                 </div>
 
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {t('limits.remaining')}:{' '}
+                  {t('common.labelColon', { label: t('limits.remaining') })}{' '}
                   <span className="font-medium text-foreground">
                     {money.amount(item.remainingAmount, item.currency)}
                   </span>

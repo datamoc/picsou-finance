@@ -210,7 +210,7 @@ export function RetirementSimulatorSection() {
                     {money.amount(sim.projectedRealAtRetirementEur, 'EUR', { maximumFractionDigits: 0 })}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t('planning.kpi.sustainableMonthly')}:{' '}
+                    {t('common.labelColon', { label: t('planning.kpi.sustainableMonthly') })}{' '}
                     {money.amount(sim.sustainableMonthlyWithdrawalEur, 'EUR', { maximumFractionDigits: 0 })}
                   </p>
                 </div>

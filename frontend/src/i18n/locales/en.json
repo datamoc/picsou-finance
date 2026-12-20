@@ -255,8 +255,8 @@
       "in": "Money in",
       "out": "Money out",
       "spentShare": "Share of income already spent",
-      "left": "You will have {{amount}} left on {{date}}, once the known dues are paid.",
-      "over": "You will be {{amount}} short on {{date}}, once the known dues are paid.",
+      "left": "Left on {{date}}",
+      "over": "Short on {{date}}",
       "empty": "No transactions this cycle yet.",
       "error": "This month's budget could not be loaded."
     },
@@ -269,8 +269,7 @@
     },
     "debts": {
       "repaidLabel": "Repayment of {{name}}",
-      "repaid": "{{share}} repaid",
-      "monthly": "{{amount}} a month"
+      "repaid": "{{share}} repaid"
     }
   },
   "transactions": {
@@ -443,6 +442,7 @@
       "CHECKING": "Current accounts",
       "CRYPTO": "Crypto",
       "REAL_ESTATE": "Real estate",
+      "CROWDFUNDING": "Crowdfunding",
       "RECEIVABLES": "Receivables",
       "DEBTS": "Debts",
       "OTHER": "Other",
@@ -569,7 +569,6 @@
       "unknown": "Set your compulsory monthly expenses in My targets to define your emergency fund target.",
       "dailyCash": "Your current accounts hold",
       "dailyCashHint": "counted neither in the cushion nor in the allocation.",
-      "inPassbooks": "in savings passbooks.",
       "cardTitle": "Safety net",
       "configureCta": "Set monthly expenses",
       "dailyCashNote": "in checking accounts (excluded from the safety net)."
@@ -612,6 +611,8 @@
       "coverage": "This breakdown covers {{value}} of your stocks and ETFs.",
       "unclassified": "unclassified",
       "noData": "No holding is classified here yet.",
+      "coverageLabel": "Coverage",
+      "scoreHelp": "About the score: {{dimension}}",
       "noHoldings": "No stock or ETF line to analyse.",
       "basisNote": "For an ETF the country is the index's actual exposure; for a directly held share it is the ISIN's country of issuance. These are different quantities, added together here.",
       "views": {
@@ -620,7 +621,6 @@
         "treemap": "Treemap"
       },
       "pendingProfiles": "The breakdown will appear once your holdings are recognised. Start the lookup or classify them yourself.",
-      "unclassifiedAria": "View details of the unclassified amount",
       "unclassifiedAxisAria": "View details of the unclassified amount for {{dimension}}",
       "unclassifiedDialogTitle": "Unclassified positions",
       "unclassifiedDialogDescription": "The holdings missing from this breakdown. Classify them yourself when Picsou cannot find their profile.",
@@ -647,7 +647,6 @@
     "projection": {
       "title": "Wealth projection",
       "years": "{{count}} years",
-      "basis": "Starting point: {{base}} already invested, then {{monthly}} a month from your monthly investments.",
       "monthly": "contributions",
       "monthlySource": "From your monthly investment goals.",
       "createRecurringLink": "Create a monthly investment",
@@ -676,7 +675,6 @@
       "atAge": "Age {{age}}",
       "referenceAt": "Projected at {{count}} years (reference)",
       "customRateLabel": "Try another return",
-      "customRateHint": "Enter a return to compare it with the reference.",
       "customRateResult": "In {{years}} years: {{amount}}, of which {{gains}} in gains.",
       "customRateGains": "in gains",
       "customRateClear": "Clear custom rate",
@@ -687,13 +685,10 @@
       "horizonLabel": "Horizon",
       "viewLabel": "View",
       "conclusion": "In {{years}} years, your invested savings would reach about {{amount}}.",
-      "reference": "At the reference return of {{rate}} a year, for {{contributed}} put in overall. Depending on the markets, between {{low}} and {{high}}.",
-      "basisNoMonthly": "Starting point: {{base}} already invested, with nothing paid in each month for now.",
       "scope": "It counts your emergency fund, your stocks and ETFs and your crypto. Property, loans and alternative assets are left out, so it is not your net worth.",
       "detected": "From what you paid in over the last months, you invest about {{amount}} a month.",
       "howTitle": "How the projection is worked out",
       "howBody": "Each month, what is invested earns its return, then the month's payment is added. Markets move stocks and crypto, not the emergency fund: each assumption adds or removes a few points from their return. It is not a forecast.",
-      "scenarioValue": "{{amount}} at {{rate}} a year",
       "series": {
         "reference": "Reference",
         "range": "Depending on the markets",
@@ -706,7 +701,14 @@
       "noTarget": "None",
       "customRateUnit": "In % a year.",
       "customRateInvalid": "A number from 0 to 100.",
-      "todayValue": "Today: {{value}}"
+      "todayValue": "Today: {{value}}",
+      "facts": {
+        "rate": "Reference return",
+        "rateValue": "{{rate}} a year",
+        "base": "Already invested",
+        "monthly": "Each month",
+        "noMonthly": "Nothing yet"
+      }
     },
     "classification": {
       "title": "Classify this security",
@@ -844,8 +846,6 @@
         "incomeLoss_one": "{{count}} month without income",
         "incomeLoss_other": "{{count}} months without income"
       },
-      "conclusion": "Your net worth would go from {{before}} to {{after}}, a change of {{change}} ({{percent}}).",
-      "conclusionNoPercent": "Your net worth would go from {{before}} to {{after}}, a change of {{change}}.",
       "unchanged": "This scenario does not change your net worth, which stays at {{amount}}.",
       "duration": {
         "months_one": "{{count}} month",
@@ -880,6 +880,13 @@
         "MONETARY": "Money market & euro funds",
         "BONDS": "Bonds",
         "CASH": "Cash"
+      },
+      "facts": {
+        "label": "Scenario result",
+        "before": "Net worth today",
+        "recovery": "Back to today's level",
+        "recoveryHelpLabel": "On what assumptions",
+        "never": "Not within {{years}} years"
       }
     },
     "balance": {
@@ -889,7 +896,6 @@
         "misplaced": "{{percent}} of what you have invested needs moving to follow your targets.",
         "onTarget": "Your wealth follows your targets."
       },
-      "score": "Score: {{score}} out of 100",
       "howTitle": "How the score is worked out",
       "howBody": "The score measures the gap between your wealth and the targets you set: the safety net counts for 40%, the allocation of what is invested for 60%. Crypto outside the ten largest takes off up to 10 points; property bought on credit adds up to 5. The score does not say whether your targets are good: the points to watch do not depend on them.",
       "safetyNetPart": "Safety net",
@@ -899,13 +905,14 @@
       "plusPoints": "+{{value}}",
       "tierBar": "{{tier}}: {{percent}} of what is invested",
       "targetMark": "Target: {{percent}}",
-      "target": "Target: {{percent}}, i.e. {{amount}}",
-      "above": "{{amount}} above target",
-      "below": "{{amount}} below target",
-      "ofTarget": "of a {{amount}} target",
       "excessHint": "{{amount}} exceed the target and can be invested.",
       "dailyCash": "{{amount}} on your current accounts, on top of the safety net.",
-      "allocationHint": "What is invested, outside the safety net and current accounts, against your targets."
+      "allocationHint": "What is invested, outside the safety net and current accounts, against your targets.",
+      "scoreLabel": "Score",
+      "targetLabel": "Target",
+      "dailyCashLabel": "Current accounts",
+      "aboveTarget": "{{amount}} above the {{percent}} target",
+      "belowTarget": "{{amount}} below the {{percent}} target"
     }
   },
   "accountTypes": {
@@ -1511,17 +1518,17 @@
         "late": "Behind",
         "reached": "Reached"
       },
-      "remaining": "{{amount}} to go by {{month}}, or {{monthly}} a month.",
-      "remainingNoDeadline": "{{amount}} to go to reach the target.",
+      "remainingNoDeadline": "Still to put aside",
       "overdue": "The {{month}} deadline has passed: {{amount}} is still missing.",
       "reached": "Target reached.",
       "reachedOver": "Target exceeded by {{amount}}.",
-      "pace": "You put in {{amount}} a month on average.",
-      "paceNone": "Nothing was added in the last three months.",
+      "pace": "Put in on average a month",
+      "paceNone": "Nothing in 3 months",
       "perMonth": "a month",
       "onAccount": "Into {{account}}, worth {{amount}} today.",
       "scheduleUntil": "Month {{current}} of {{total}}, until {{month}}.",
-      "untilMonth": "Until {{month}}."
+      "untilMonth": "Until {{month}}.",
+      "monthlyUntil": "A month until {{month}}"
     },
     "form": {
       "name": "Goal name",
@@ -1659,16 +1666,17 @@
       "capitalizedOutside": "capitalized, outside the budget",
       "envelopesError": "The envelopes could not be loaded.",
       "noEnvelopes": "No envelopes yet. An envelope sets a spending limit for a category.",
-      "envelopesSpent": "{{spent}} spent of {{limit}} planned this cycle.",
       "allEnvelopes": "See all",
       "dues": "Coming up",
       "duesUntil": "By {{date}}",
       "noDues": "No known dues by {{date}}.",
       "moreDues_one": "And {{count}} more before the cycle ends.",
       "moreDues_other": "And {{count}} more before the cycle ends.",
-      "dividendsAhead": "{{amount}} of capital income expected by {{date}}",
       "dividendsHelpLabel": "About capital income",
-      "dividendsHelp": "Estimated dividends and SCPI distributions, before tax. Often paid into a brokerage account, they are not counted in the amount left to spend. Each account's page has the details."
+      "dividendsHelp": "Estimated dividends and SCPI distributions, before tax. Often paid into a brokerage account, they are not counted in the amount left to spend. Each account's page has the details.",
+      "spentThisCycle": "Spent this cycle",
+      "ofLimit": "of {{limit}} planned",
+      "dividendsLabel": "Capital income expected"
     },
     "cashflow": {
       "income": "Income",
@@ -1828,7 +1836,6 @@
       "edit": "Edit recurring payment",
       "expenses": "Expenses",
       "income": "Income",
-      "perMonth": "a month",
       "detectDone": "Search finished",
       "toConfirm": "To confirm",
       "confirmed": "{{name}} added to your recurring payments",
@@ -1840,8 +1847,6 @@
       "ignoredCount_one": "{{count}} ignored payment",
       "ignoredCount_other": "{{count}} ignored payments",
       "ignoredHint": "Picsou doesn’t follow them and won’t suggest them again.",
-      "upcomingHint_one": "{{count}} payment due by {{date}}, {{amount}} in total",
-      "upcomingHint_other": "{{count}} payments due by {{date}}, {{amount}} in total",
       "noSeriesHint": "Picsou spots them in your transactions after each sync. You can also add one yourself.",
       "direction": "Type",
       "labelRequired": "Give this payment a name.",
@@ -1849,10 +1854,21 @@
       "amountInvalid": "Enter an amount other than zero.",
       "dateInvalid": "Enter a valid date, or leave the field empty.",
       "amountRange": "Between {{min}} and {{max}}",
-      "expectedOn": "Expected on {{date}}",
-      "lastSeenOn": "Last seen on {{date}}",
       "priceStep": "Went from {{from}} to {{to}} on {{date}}",
-      "deleteDetectedHint": "If it comes back in your transactions, Picsou will suggest it again. To stop seeing it, ignore it instead."
+      "deleteDetectedHint": "If it comes back in your transactions, Picsou will suggest it again. To stop seeing it, ignore it instead.",
+      "expensesPerMonth": "Expenses per month",
+      "incomePerMonth": "Income per month",
+      "lateSince": "Late since {{date}}",
+      "staleSince": "Not seen since {{date}}",
+      "aboutSeries": "About {{name}}",
+      "upcomingTotal": "Total by {{date}}",
+      "per": {
+        "WEEKLY": "a week",
+        "BIWEEKLY": "every 2 weeks",
+        "QUARTERLY": "a quarter",
+        "YEARLY": "a year"
+      },
+      "aboutIgnored": "About ignored payments"
     },
     "categorize": {
       "subtitle": "Assign a category to unclassified transactions.",
@@ -2000,17 +2016,15 @@
       "titlePast": "Left at cycle end",
       "helpLabel": "How this amount is worked out",
       "help": "Your income this cycle, less your spending, the money put into savings and the money sent to accounts Picsou does not see, plus the recurring dues expected before the cycle ends. Moves between your current accounts are not part of it.",
-      "leftBy": "What you will have left on {{date}}, once the known dues are paid.",
-      "shortBy": "What you will be short on {{date}}, once the known dues are paid.",
-      "wasLeft": "What you had left at the end of the cycle, on {{date}}.",
-      "wasShort": "What you were short at the end of the cycle, on {{date}}.",
       "income": "Money in",
       "expense": "Money out",
       "saved": "Put aside",
       "withdrawn": "Taken from savings",
       "sentOut": "Sent to other accounts",
       "receivedIn": "Received from other accounts",
-      "upcoming": "Dues ahead"
+      "upcoming": "Dues ahead",
+      "atDate": "On {{date}}",
+      "cycleEnd": "At the end of the cycle, on {{date}}"
     },
     "savings": {
       "title": "Where your savings go",
@@ -3497,7 +3511,7 @@
       "clearSession": "Disconnect",
       "noSession": "No active session",
       "sessionActive": "Session active",
-      "scope": "Syncs your La Première Brique loans (capital still owed, one account per loan), your subscriptions to projects still raising money, and your wallet balance. An account opened with Google, Apple or LinkedIn needs a password first: set one with \"Mot de passe oublié\" on the La Première Brique website.",
+      "scope": "Syncs your La Première Brique loans (capital still owed, one line per project in a single account), your subscriptions to projects still raising money, and your wallet balance. An account opened with Google, Apple or LinkedIn needs a password first: set one with \"Mot de passe oublié\" on the La Première Brique website.",
       "errors": {
         "tooManyAttempts": "Too many attempts. Please wait.",
         "invalidCredentials": "Wrong La Première Brique e-mail or password.",
@@ -4936,6 +4950,99 @@
     "avgCost": "Avg buy-in",
     "qtySold": "Quantity sold"
   },
+  "crowdfunding": {
+    "grossNote": "Before income tax and social levies",
+    "project": "Project",
+    "status": "Status",
+    "rate": "Rate",
+    "invested": "Invested",
+    "capitalRepaid": "Capital repaid",
+    "remaining": "Outstanding",
+    "interest": "Interest received",
+    "gain": "Gain",
+    "gainPercent": "Gain %",
+    "late": "Late",
+    "lateCount_one": "{{count}} loan late",
+    "lateCount_other": "{{count}} loans late",
+    "positions": {
+      "title": "Positions"
+    },
+    "finished": {
+      "title": "Finished loans",
+      "realized": "Realized",
+      "total": "Total realized"
+    },
+    "upcoming": {
+      "title": "Upcoming instalments",
+      "error": "The instalments could not be read.",
+      "interest": "interest",
+      "capital": "capital",
+      "showAll": "Show all ({{total}})",
+      "showLess": "Show less",
+      "showMore_one": "Show the next one",
+      "showMore_other": "Show the next {{count}}",
+      "lateLoans_one": "{{count}} loan late",
+      "lateLoans_other": "{{count}} loans late",
+      "unpaidSince_one": "{{count}} instalment unpaid since {{since}}",
+      "unpaidSince_other": "{{count}} instalments unpaid since {{since}}",
+      "lateSince": "Late since {{since}}",
+      "late": "Late",
+      "overMonths_one": "over {{count}} month",
+      "overMonths_other": "over {{count}} months",
+      "ofWhich": "of which",
+      "interestUnit": "interest",
+      "capitalUnit": "capital",
+      "period": "Period",
+      "months_one": "{{count}} month",
+      "months_other": "{{count}} months",
+      "emptyMonths_one": "No instalment in the next month",
+      "emptyMonths_other": "No instalment in the next {{count}} months",
+      "widen_one": "Show {{count}} month",
+      "widen_other": "Show {{count}} months",
+      "extended": "Extended",
+      "dueOn": "Due"
+    },
+    "sheet": {
+      "title": "Loan",
+      "collectedOn": "Funded",
+      "maturityOn": "Final maturity",
+      "capitalCurve": "Outstanding capital",
+      "schedule": "Schedule",
+      "noSchedule": "No schedule published.",
+      "number": "No. {{number}}",
+      "extended": "Extension",
+      "ofWhichBonus": "incl. bonus",
+      "ofWhichPenalty": "incl. penalty",
+      "capitalized": "Capitalised interest",
+      "charts": "Loan charts"
+    },
+    "product": {
+      "OPERATION": "Operation",
+      "RENTAL": "Rental"
+    },
+    "state": {
+      "COLLECTING": "Collecting",
+      "ONGOING": "Running",
+      "LATE": "Late",
+      "FINISHED": "Finished"
+    },
+    "instalment": {
+      "paid": "Paid",
+      "scheduled": "Upcoming"
+    },
+    "otherLines": "Other lines",
+    "staleSince": "data of {{date}}",
+    "history": {
+      "repayments": "Repayments",
+      "capital": "Capital repaid",
+      "gain": "Gross gains",
+      "total": "total",
+      "none": "No repayment yet",
+      "emptySince": "No repayment over the period · last in {{month}}",
+      "error": "Could not read the repayments.",
+      "interestSince": "in interest since {{month}}"
+    }
+  },
   "property": {
     "kind": {
       "HOUSE": "House",
@@ -5017,7 +5124,7 @@
       "title": "Valuation",
       "refresh": "Re-estimate",
       "estimate": "Estimate",
-      "range": "Range:",
+      "rangeLabel": "Range",
       "pricePerSqm": "Price per m²",
       "sampleSize": "Transactions",
       "sourceYear": "Data year",
@@ -5028,10 +5135,11 @@
       "manualMode": "Manual valuation",
       "manualNotApplied": "Manual mode is on: this estimate did not change the property value.",
       "error": "The valuation failed",
-      "confidence": {
-        "HIGH": "High confidence",
-        "MEDIUM": "Medium confidence",
-        "LOW": "Low confidence"
+      "confidenceLabel": "Reliability",
+      "confidenceLevel": {
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low"
       },
       "scaleValue": {
         "communes": "Municipality",
@@ -5047,7 +5155,7 @@
         "NO_COMPARABLE_DATA": "No comparable transactions in this municipality.",
         "PROVIDER_UNAVAILABLE": "The data service is temporarily unavailable. The previous value is kept."
       },
-      "lastValued": "Last estimated on {{date}}",
+      "lastValuedLabel": "Last estimate",
       "applied": "The property's value has been updated.",
       "never": "Not estimated yet",
       "estimateNow": "Estimate"

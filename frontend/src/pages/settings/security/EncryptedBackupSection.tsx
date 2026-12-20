@@ -135,10 +135,10 @@ export function EncryptedBackupSection() {
           <span className="font-medium text-foreground">{t('settings.encryptedBackup.storageStatus')}</span>
           <Badge variant="secondary">{security.engine.toUpperCase()}</Badge>
           <Badge variant="outline">
-            {t('settings.encryptedBackup.keystoreLabel')}: {security.osKeystoreMode}
+            {t('common.labelColon', { label: t('settings.encryptedBackup.keystoreLabel') })} {security.osKeystoreMode}
           </Badge>
           <Badge variant="outline">
-            {t('settings.encryptedBackup.vaultLabel')}: {security.vaultMode}
+            {t('common.labelColon', { label: t('settings.encryptedBackup.vaultLabel') })} {security.vaultMode}
           </Badge>
         </div>
       )}

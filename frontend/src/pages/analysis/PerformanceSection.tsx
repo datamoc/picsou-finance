@@ -172,7 +172,7 @@ export function PerformanceSection({ portfolioId }: { portfolioId?: number | nul
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {t('performance.netFlows')}: {money.amount(data.netContributionsEur, 'EUR')}
+                  {t('common.labelColon', { label: t('performance.netFlows') })} {money.amount(data.netContributionsEur, 'EUR')}
                 </p>
               </CardContent>
             </Card>

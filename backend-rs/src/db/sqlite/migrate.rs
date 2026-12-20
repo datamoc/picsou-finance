@@ -66,6 +66,8 @@ const V25_WEALTH_TIER_MONETARY: &str = include_str!("migrations/V25__wealth_tier
 const V26_CREDIT_AGRICOLE_SIDECAR_SESSION: &str =
     include_str!("migrations/V26__credit_agricole_sidecar_session.sql");
 
+const V27_CROWDFUNDING_LOAN: &str = include_str!("migrations/V27__crowdfunding_loan.sql");
+
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
 
@@ -312,6 +314,13 @@ pub fn migrations() -> Vec<SqliteMigration> {
             sql: V26_CREDIT_AGRICOLE_SIDECAR_SESSION,
             checksum: sha256_checksum(V26_CREDIT_AGRICOLE_SIDECAR_SESSION),
             mode: MigrationMode::TableRebuild,
+        },
+        SqliteMigration {
+            version: "27",
+            description: "crowdfunding loan",
+            sql: V27_CROWDFUNDING_LOAN,
+            checksum: sha256_checksum(V27_CROWDFUNDING_LOAN),
+            mode: MigrationMode::Transactional,
         },
     ]
 }

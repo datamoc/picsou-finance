@@ -127,7 +127,7 @@ export function CustomTaxonomiesSection() {
               <div>
                 <CardTitle className="text-base font-semibold">{tax.name}</CardTitle>
                 <CardDescription>
-                  {t('taxonomies.classifiedTotal')}: {money.amount(tax.totalClassifiedEur, 'EUR')}
+                  {t('common.labelColon', { label: t('taxonomies.classifiedTotal') })} {money.amount(tax.totalClassifiedEur, 'EUR')}
                 </CardDescription>
               </div>
               <Button

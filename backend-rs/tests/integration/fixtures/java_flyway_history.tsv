@@ -166,3 +166,11 @@
 166	170	premiere brique sidecar session	SQL	V170__premiere_brique_sidecar_session.sql	1709428253	t
 167	171	last successful sidecar sync	SQL	V171__last_successful_sidecar_sync.sql	-1118444734	t
 168	172	bricks sidecar session	SQL	V172__bricks_sidecar_session.sql	535955577	t
+169	173	linxea sidecar session	SQL	V173__linxea_sidecar_session.sql	938117098	t
+170	174	wealth tier bonds	SQL	V174__wealth_tier_bonds.sql	-1975627899	t
+171	175	roadmap features	SQL	V175__roadmap_features.sql	-1616626277	t
+172	176	holding classification mix	SQL	V176__holding_classification_mix.sql	1362309296	t
+173	177	account holder	SQL	V177__account_holder.sql	-2116983715	t
+174	178	wealth tier monetary	SQL	V178__wealth_tier_monetary.sql	-1630843250	t
+175	179	credit agricole sidecar session	SQL	V179__credit_agricole_sidecar_session.sql	1514747107	t
+176	180	crowdfunding loan	SQL	V180__crowdfunding_loan.sql	1431038735	t

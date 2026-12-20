@@ -174,7 +174,9 @@ impl NativeNatixis {
         let deadline = self.inner.config.route_deadline;
 
         let (state, options) = Self::run_with_deadline("passkey challenge", deadline, async {
-            let state = self.open_login(&client).await?;
+            let state = self
+                .open_login(&client, &self.inner.config.redirect_uri)
+                .await?;
             let options = self.passkey_options(&client, &state, &req.email).await?;
             Ok((state, options))
         })
