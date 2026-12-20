@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Info } from '@phosphor-icons/react'
 import { Badge } from '@astryxdesign/core/Badge'
@@ -11,6 +12,8 @@ import { Text } from '@astryxdesign/core/Text'
 import { CardHeader } from '@/components/shared/CardHeader'
 import { formatDecimal, formatPercent } from '@/lib/utils'
 import { useMoney } from '@/hooks/use-money'
+import { sliceColor } from '@/lib/chart-palette'
+import { BreakdownDonut, type ChartItem } from './BreakdownChart'
 import type { WealthAlert, WealthPyramid, WealthTierLine } from '@/types/api'
 
 /** Gap in points beyond which a tier's distance to its target is worth saying in euros. */
@@ -144,6 +147,63 @@ function TierRow({ line }: { line: WealthTierLine }) {
   )
 }
 
+/**
+ * The whole patrimoine as a donut, on the model of the Diversification tab's donuts: the safety
+ * net and every investment tier, each as a share of the total assets. The bars on the right
+ * compare what is invested to the member's targets; this shows the shape of everything owned.
+ */
+function WealthDistributionDonut({ pyramid }: { pyramid: WealthPyramid }) {
+  const { t } = useTranslation()
+  const [selected, setSelected] = useState<string | null>(null)
+  const total = pyramid.totalAssetsEur
+  if (total <= 0) return null
+
+  const items: ChartItem[] = []
+
+  // The safety net first: it is what the member sets aside before investing.
+  if (pyramid.safetyNet.valueEur > 0) {
+    items.push({
+      key: 'SAFETY_NET',
+      label: t('analysis.tiers.SAFETY_NET'),
+      percent: (pyramid.safetyNet.valueEur / total) * 100,
+      color: sliceColor(0),
+      index: 0,
+    })
+  }
+
+  // Then the investment tiers, largest first so the colour ramp runs deep to pale.
+  const tiers = [...pyramid.tiers]
+    .filter((tier) => tier.valueEur > 0)
+    .sort((a, b) => b.valueEur - a.valueEur)
+
+  tiers.forEach((tier, i) => {
+    items.push({
+      key: tier.tier,
+      label: t(`analysis.tiers.${tier.tier}`),
+      percent: (tier.valueEur / total) * 100,
+      color: sliceColor(i + 1),
+      index: i + 1,
+    })
+  })
+
+  if (items.length === 0) return null
+
+  return (
+    <>
+      <BreakdownDonut items={items} selected={selected} onSelect={setSelected} />
+      <ul className="flex flex-wrap gap-x-3 gap-y-1.5">
+        {items.map((item) => (
+          <li key={item.key} className="flex items-center gap-1.5 text-xs">
+            <span className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: item.color }} aria-hidden="true" />
+            <span className="text-foreground">{item.label}</span>
+            <span className="tabular-nums text-muted-foreground">{formatPercent(item.percent)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 function SafetyNetCard({
   pyramid,
   onConfigureExpenses,
@@ -246,7 +306,13 @@ export function PyramidSection({
       </Card>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <SafetyNetCard pyramid={pyramid} onConfigureExpenses={onConfigureExpenses} />
+        <div className="flex flex-col gap-4">
+          <SafetyNetCard pyramid={pyramid} onConfigureExpenses={onConfigureExpenses} />
+          <Card padding={5}>
+            <CardHeader title={t('analysis.balance.distributionTitle')} />
+            <WealthDistributionDonut pyramid={pyramid} />
+          </Card>
+        </div>
         <Card padding={5}>
           <CardHeader title={t('analysis.allocationCardTitle')} hint={t('analysis.balance.allocationHint')} />
           <ul className="flex flex-col">

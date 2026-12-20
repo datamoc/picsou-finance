@@ -28,6 +28,14 @@ pub struct RetirementRequest {
     pub inflation_pct: f64,
     pub monthly_retirement_spend_eur: f64,
     pub safe_withdrawal_rate_pct: f64,
+    /// Optional: annual withdrawal rate before retirement. When set, the simulation
+    /// withdraws this percentage of the capital each year before retirement instead of
+    /// accumulating contributions. Retirement withdrawals then use `safe_withdrawal_rate_pct`
+    /// of the remaining capital.
+    pub pre_retirement_withdrawal_rate_pct: Option<f64>,
+    /// Optional: number of years to project forward. Returns the capital at that point
+    /// in `capital_after_projection_eur`. Defaults to 10 years if not provided.
+    pub projection_years: Option<u32>,
 }
 
 impl Validate for RetirementRequest {
@@ -46,6 +54,14 @@ impl Validate for RetirementRequest {
                 "safeWithdrawalRatePct",
                 "safeWithdrawalRatePct must be in (0, 15]",
             );
+        }
+        if let Some(rate) = self.pre_retirement_withdrawal_rate_pct {
+            if rate < 0.0 || rate > 15.0 {
+                errors.add(
+                    "preRetirementWithdrawalRatePct",
+                    "preRetirementWithdrawalRatePct must be in [0, 15]",
+                );
+            }
         }
     }
 }
@@ -74,6 +90,8 @@ pub struct RetirementSimulationResponse {
     pub sustainable_monthly_withdrawal_eur: f64,
     pub depletion_age: Option<u32>,
     pub funded_ratio_pct: f64,
+    /// Capital (nominal) after `projection_years` from the current age.
+    pub capital_after_projection_eur: f64,
     pub points: Vec<RetirementYearPoint>,
 }
 
@@ -107,6 +125,17 @@ pub fn run_retirement_simulation(
     let mut projected_real_at_ret = balance_nominal;
     let mut points = Vec::new();
 
+    // Projection horizon: capture the nominal capital after `projection_years` from now.
+    let projection_years = req.projection_years.unwrap_or(10).min(50);
+    let mut capital_at_projection = balance_nominal;
+
+    // A positive pre-retirement rate switches to the withdrawal model: each year takes a share of
+    // the capital (that rate, then the safe withdrawal rate) and nothing is contributed.
+    let pre_retirement_rate = req
+        .pre_retirement_withdrawal_rate_pct
+        .filter(|rate| *rate > 0.0)
+        .map(|rate| rate / 100.0);
+
     for offset in 0..=(req.life_expectancy.saturating_sub(req.current_age)) {
         let age = req.current_age + offset;
         let year = start_year + offset as i32;
@@ -126,15 +155,16 @@ pub fn run_retirement_simulation(
         }
 
         let in_retirement = age >= req.retirement_age;
-        let annual_contrib = if in_retirement {
-            0.0
-        } else {
-            req.monthly_contribution_eur.max(0.0) * 12.0 * inflation_factor
-        };
-        let annual_withdraw = if in_retirement {
-            annual_spend_real * inflation_factor
-        } else {
-            0.0
+        let (annual_contrib, annual_withdraw) = match pre_retirement_rate {
+            Some(rate) => {
+                let rate = if in_retirement { swr } else { rate };
+                (0.0, balance_nominal * rate)
+            }
+            None if in_retirement => (0.0, annual_spend_real * inflation_factor),
+            None => (
+                req.monthly_contribution_eur.max(0.0) * 12.0 * inflation_factor,
+                0.0,
+            ),
         };
 
         points.push(RetirementYearPoint {
@@ -160,6 +190,10 @@ pub fn run_retirement_simulation(
         } else {
             balance_nominal = next_balance;
         }
+        // The balance at the end of year `projection_years`.
+        if offset == projection_years {
+            capital_at_projection = balance_nominal;
+        }
     }
 
     let sustainable_monthly = (projected_real_at_ret * swr) / 12.0;
@@ -179,6 +213,7 @@ pub fn run_retirement_simulation(
         sustainable_monthly_withdrawal_eur: round2(sustainable_monthly),
         depletion_age,
         funded_ratio_pct: funded_ratio,
+        capital_after_projection_eur: round2(capital_at_projection),
         points,
     }
 }
@@ -284,12 +319,87 @@ mod tests {
             inflation_pct: 2.0,
             monthly_retirement_spend_eur: 2_500.0,
             safe_withdrawal_rate_pct: 4.0,
+            pre_retirement_withdrawal_rate_pct: None,
+            projection_years: None,
         };
         let res = run_retirement_simulation(&req, 2026);
         assert_eq!(res.fi_number_eur, 750_000.0);
         assert!(res.coast_fire_number_eur < res.fi_number_eur);
         assert!(res.fi_age.is_some());
         assert!(res.depletion_age.is_none());
+    }
+
+    #[test]
+    fn fire_simulator_withdrawal_mode_depletes_capital() {
+        // Start with 600k, withdraw 5% before retirement, 4% after.
+        // With 0% return and 0% inflation, the capital should deplete over time.
+        let req = RetirementRequest {
+            current_age: 50,
+            retirement_age: 60,
+            life_expectancy: 90,
+            current_savings_eur: 600_000.0,
+            monthly_contribution_eur: 0.0,
+            expected_annual_return_pct: 0.0,
+            inflation_pct: 0.0,
+            monthly_retirement_spend_eur: 0.0,
+            safe_withdrawal_rate_pct: 4.0,
+            pre_retirement_withdrawal_rate_pct: Some(5.0),
+            projection_years: None,
+        };
+        let res = run_retirement_simulation(&req, 2026);
+        // 10 years of 5% withdrawals: 600k * 0.95^10 ≈ 359k at retirement
+        // Then 4% withdrawals from there until depletion
+        assert!(res.projected_at_retirement_eur > 0.0);
+        assert!(res.projected_at_retirement_eur < 600_000.0);
+        // With 4% withdrawals and 0% return, capital depletes in 25 years
+        // 359k / (0.04 * 359k) = 25 years → depletion around age 85
+        assert!(res.depletion_age.is_some());
+        assert!(res.depletion_age.unwrap() < 90);
+    }
+
+    #[test]
+    fn fire_simulator_withdrawal_mode_sustains_with_returns() {
+        // Start with 600k, withdraw 5% before retirement, 4% after, with 5% returns.
+        // The capital should grow or sustain.
+        let req = RetirementRequest {
+            current_age: 50,
+            retirement_age: 60,
+            life_expectancy: 90,
+            current_savings_eur: 600_000.0,
+            monthly_contribution_eur: 0.0,
+            expected_annual_return_pct: 5.0,
+            inflation_pct: 0.0,
+            monthly_retirement_spend_eur: 0.0,
+            safe_withdrawal_rate_pct: 4.0,
+            pre_retirement_withdrawal_rate_pct: Some(5.0),
+            projection_years: None,
+        };
+        let res = run_retirement_simulation(&req, 2026);
+        // With 5% returns and 5% withdrawals before retirement, capital stays roughly flat
+        // Then with 5% returns and 4% withdrawals after, capital grows
+        assert!(res.projected_at_retirement_eur > 500_000.0);
+        assert!(res.depletion_age.is_none());
+    }
+
+    #[test]
+    fn fire_simulator_projects_capital_after_n_years() {
+        // 600k, 0% return, 5% withdrawal → after 13 years: 600k * 0.95^13 ≈ 308k
+        let req = RetirementRequest {
+            current_age: 50,
+            retirement_age: 60,
+            life_expectancy: 90,
+            current_savings_eur: 600_000.0,
+            monthly_contribution_eur: 0.0,
+            expected_annual_return_pct: 0.0,
+            inflation_pct: 0.0,
+            monthly_retirement_spend_eur: 0.0,
+            safe_withdrawal_rate_pct: 4.0,
+            pre_retirement_withdrawal_rate_pct: Some(5.0),
+            projection_years: Some(13),
+        };
+        let res = run_retirement_simulation(&req, 2026);
+        // 600000 * 0.95^13 = 600000 * 0.51334 = 308004
+        assert!((res.capital_after_projection_eur - 308_004.0).abs() < 1000.0);
     }
 
     #[test]

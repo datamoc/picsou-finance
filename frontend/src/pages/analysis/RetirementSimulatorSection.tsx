@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Info } from '@phosphor-icons/react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { api } from '@/lib/api-client'
 import { useMoney } from '@/hooks/use-money'
@@ -33,6 +34,7 @@ interface RetirementSimulationResponse {
   sustainableMonthlyWithdrawalEur: number
   depletionAge: number | null
   fundedRatioPct: number
+  capitalAfterProjectionEur: number
   points: RetirementYearPoint[]
 }
 
@@ -63,6 +65,8 @@ export function RetirementSimulatorSection() {
   const [inflationRate, setInflationRate] = useState('2.0')
   const [monthlyRetirementSpend, setMonthlyRetirementSpend] = useState('2800')
   const [swr, setSwr] = useState('4.0')
+  const [preRetirementWithdrawalRate, setPreRetirementWithdrawalRate] = useState('0')
+  const [projectionYears, setProjectionYears] = useState('13')
 
   // Save-up calculator inputs
   const [saveTarget, setSaveTarget] = useState('50000')
@@ -81,6 +85,11 @@ export function RetirementSimulatorSection() {
       inflationPct: Math.max(0, Math.min(15, num(inflationRate, 2.0))),
       monthlyRetirementSpendEur: Math.max(100, num(monthlyRetirementSpend, 2800)),
       safeWithdrawalRatePct: Math.max(1, Math.min(10, num(swr, 4.0))),
+      preRetirementWithdrawalRatePct:
+        num(preRetirementWithdrawalRate, 0) > 0
+          ? Math.max(0, Math.min(15, num(preRetirementWithdrawalRate, 0)))
+          : undefined,
+      projectionYears: Math.max(1, Math.min(50, Math.round(num(projectionYears, 13)))),
     }),
     [
       currentAge,
@@ -92,6 +101,8 @@ export function RetirementSimulatorSection() {
       inflationRate,
       monthlyRetirementSpend,
       swr,
+      preRetirementWithdrawalRate,
+      projectionYears,
     ],
   )
 
@@ -140,7 +151,7 @@ export function RetirementSimulatorSection() {
           <CardDescription>{t('planning.fireDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
             <div className="space-y-1">
               <Label htmlFor="fire-age">{t('planning.fields.currentAge')}</Label>
               <Input id="fire-age" inputMode="numeric" value={currentAge} onChange={(e) => setCurrentAge(e.target.value)} />
@@ -177,11 +188,39 @@ export function RetirementSimulatorSection() {
               <Label htmlFor="fire-swr">{t('planning.fields.swr')}</Label>
               <Input id="fire-swr" inputMode="decimal" value={swr} onChange={(e) => setSwr(e.target.value)} />
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="fire-pre-ret-withdrawal">{t('planning.fields.preRetirementWithdrawalRate')}</Label>
+              <Input
+                id="fire-pre-ret-withdrawal"
+                inputMode="decimal"
+                value={preRetirementWithdrawalRate}
+                onChange={(e) => setPreRetirementWithdrawalRate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="fire-projection-years">{t('planning.fields.projectionYears')}</Label>
+              <Input
+                id="fire-projection-years"
+                inputMode="numeric"
+                value={projectionYears}
+                onChange={(e) => setProjectionYears(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-muted/30 border border-border p-4">
+            <div className="flex gap-3">
+              <Info className="size-5 shrink-0 text-muted-foreground mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">{t('planning.swrNote.title')}</p>
+                <p className="text-sm text-muted-foreground">{t('planning.swrNote.body')}</p>
+              </div>
+            </div>
           </div>
 
           {sim && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-xl bg-muted/40 px-4 py-3">
                   <p className="text-xs text-muted-foreground">{t('planning.kpi.fiNumber')}</p>
                   <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
@@ -224,6 +263,18 @@ export function RetirementSimulatorSection() {
                         : t('planning.kpi.depletedAt', { age: sim.depletionAge })}
                     </Badge>
                   </div>
+                </div>
+
+                <div className="rounded-xl bg-muted/40 px-4 py-3">
+                  <p className="text-xs text-muted-foreground">
+                    {t('planning.kpi.capitalAfterProjection', { years: retirementPayload.projectionYears })}
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                    {money.amount(sim.capitalAfterProjectionEur, 'EUR', { maximumFractionDigits: 0 })}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t('planning.kpi.nominalCapital')}
+                  </p>
                 </div>
               </div>
 

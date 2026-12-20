@@ -189,4 +189,40 @@ describe('PyramidSection', () => {
     expect(screen.getByText('analysis.score.leverageBonus')).toBeInTheDocument()
     expect(screen.getByText('analysis.balance.howBody')).toBeInTheDocument()
   })
+
+  it('shows the wealth distribution donut with safety net and tiers', () => {
+    render(<PyramidSection pyramid={pyramid()} />)
+
+    // The donut card has its title
+    expect(screen.getByText('analysis.balance.distributionTitle')).toBeInTheDocument()
+
+    // The legend shows the safety net and each tier with their percentages
+    // totalAssetsEur = 106000, safetyNet = 6000 (5.66%), BONDS = 20000 (18.87%)
+    expect(screen.getByText('analysis.tiers.SAFETY_NET')).toBeInTheDocument()
+    expect(screen.getByText('analysis.tiers.BONDS')).toBeInTheDocument()
+    expect(screen.getByText('analysis.tiers.REAL_ESTATE')).toBeInTheDocument()
+    expect(screen.getByText('analysis.tiers.EQUITY')).toBeInTheDocument()
+    expect(screen.getByText('analysis.tiers.CRYPTO')).toBeInTheDocument()
+    expect(screen.getByText('analysis.tiers.ALTERNATIVE')).toBeInTheDocument()
+  })
+
+  it('hides the donut when total assets is zero', () => {
+    render(<PyramidSection pyramid={pyramid({ totalAssetsEur: 0 })} />)
+
+    expect(screen.queryByText('analysis.balance.distributionTitle')).not.toBeInTheDocument()
+  })
+
+  it('hides the donut when there are no slices to show', () => {
+    render(
+      <PyramidSection
+        pyramid={pyramid({
+          totalAssetsEur: 0,
+          safetyNet: { valueEur: 0, dailyCashEur: 0, targetEur: 0, coverage: 0, excessEur: 0, known: true, score: 0 },
+          tiers: [],
+        })}
+      />,
+    )
+
+    expect(screen.queryByText('analysis.balance.distributionTitle')).not.toBeInTheDocument()
+  })
 })

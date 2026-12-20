@@ -905,7 +905,8 @@
       "ofTarget": "sur une cible de {{amount}}",
       "excessHint": "{{amount}} dépassent la cible et peuvent être placés.",
       "dailyCash": "{{amount}} sur vos comptes courants, en plus du matelas.",
-      "allocationHint": "Ce qui est placé, hors matelas et comptes courants, comparé à vos cibles."
+      "allocationHint": "Ce qui est placé, hors matelas et comptes courants, comparé à vos cibles.",
+      "distributionTitle": "Répartition du patrimoine"
     }
   },
   "accountTypes": {
@@ -5571,7 +5572,9 @@
       "expectedReturn": "Rendement annuel (%)",
       "inflation": "Inflation (%)",
       "monthlySpend": "Dépenses retraite / mois (EUR)",
-      "swr": "Taux de retrait sûr (%)"
+      "swr": "Taux de retrait sûr (%)",
+      "preRetirementWithdrawalRate": "Retrait avant retraite (%)",
+      "projectionYears": "Projection (années)"
     },
     "kpi": {
       "fiNumber": "Objectif FIRE",
@@ -5583,7 +5586,9 @@
       "sustainableMonthly": "Retrait mensuel durable",
       "longevity": "Tenue du capital",
       "perpetual": "Pérenne jusqu’à l’horizon",
-      "depletedAt": "Épuisé à {{age}} ans"
+      "depletedAt": "Épuisé à {{age}} ans",
+      "capitalAfterProjection": "Capital après {{years}} ans",
+      "nominalCapital": "Capital nominal"
     },
     "saveUpTitle": "Simulateur d’objectif d’épargne",
     "saveUpDesc": "Calculez le temps nécessaire pour atteindre un montant cible avec intérêts composés.",
@@ -5597,6 +5602,10 @@
       "unreachable": "Objectif non atteignable",
       "contributed": "Total versé",
       "growth": "Gains composés"
+    },
+    "swrNote": {
+      "title": "Au-delà de la règle des 4 %",
+      "body": "La règle des 4 % suppose une retraite de 30 ans sans autres revenus. Si vous avez une pension de retraite qui arrive pas trop loin (même avec une décôte), elle compensera les baisses de marché : vous pouvez prendre plus de risque et retirer plus que 4 %. En France, la retraite sans décôte est à 67 ans."
     }
   },
   "portfolios": {

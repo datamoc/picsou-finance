@@ -905,7 +905,8 @@
       "ofTarget": "of a {{amount}} target",
       "excessHint": "{{amount}} exceed the target and can be invested.",
       "dailyCash": "{{amount}} on your current accounts, on top of the safety net.",
-      "allocationHint": "What is invested, outside the safety net and current accounts, against your targets."
+      "allocationHint": "What is invested, outside the safety net and current accounts, against your targets.",
+      "distributionTitle": "Wealth distribution"
     }
   },
   "accountTypes": {
@@ -5571,7 +5572,9 @@
       "expectedReturn": "Expected annual return (%)",
       "inflation": "Inflation (%)",
       "monthlySpend": "Monthly retirement spend (EUR)",
-      "swr": "Safe withdrawal rate (%)"
+      "swr": "Safe withdrawal rate (%)",
+      "preRetirementWithdrawalRate": "Pre-retirement withdrawal rate (%)",
+      "projectionYears": "Projection (years)"
     },
     "kpi": {
       "fiNumber": "FIRE number",
@@ -5583,7 +5586,9 @@
       "sustainableMonthly": "Sustainable monthly draw",
       "longevity": "Portfolio longevity",
       "perpetual": "Sustained through horizon",
-      "depletedAt": "Depleted at age {{age}}"
+      "depletedAt": "Depleted at age {{age}}",
+      "capitalAfterProjection": "Capital after {{years}} years",
+      "nominalCapital": "Nominal capital"
     },
     "saveUpTitle": "Save-up goal simulator",
     "saveUpDesc": "Calculate how long it takes to reach a target amount with compound returns.",
@@ -5597,6 +5602,10 @@
       "unreachable": "Unreachable target",
       "contributed": "Total contributed",
       "growth": "Compound growth"
+    },
+    "swrNote": {
+      "title": "Beyond the 4% rule",
+      "body": "The 4% rule assumes a 30-year retirement with no other income. If you have a pension arriving not too far away (even with a reduction), it will offset market downturns: you can take more risk and withdraw more than 4%. In France, full-rate retirement is at age 67."
     }
   },
   "portfolios": {
