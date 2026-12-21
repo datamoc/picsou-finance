@@ -1,5 +1,6 @@
 //! Integration tests of the wealth module.
 
+mod contribution_limits;
 mod dividends;
 mod goals;
 mod peer_loans;

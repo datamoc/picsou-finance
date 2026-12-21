@@ -1,0 +1,1 @@
+- **Goals page no longer fails on the desktop app.** Contribution limits and performance answered a server error as soon as a deposit was recorded on SQLite.
