@@ -183,6 +183,12 @@
     }
   },
   "accounts": {
+    "holders": {
+      "title": "Kontoinhaber",
+      "hint": "Auf wessen Namen dieses Konto läuft. Nur eine Angabe: Sie ändert weder Summen noch Zugriffe. Ohne Auswahl läuft das Konto auf Ihren Namen.",
+      "all": "Alle",
+      "saveError": "Die Kontoinhaber konnten nicht gespeichert werden."
+    },
     "corumLifeOperation": {
       "scheduledPayment": "Sparplan-Einzahlung",
       "subscription": "Ersteinzahlung",

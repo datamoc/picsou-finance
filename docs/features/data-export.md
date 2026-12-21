@@ -141,6 +141,7 @@ RFC 4180: UTF-8 (no BOM), comma-separated, CRLF line endings, fields containing 
 | `peer_loan_repayments.csv`     | `PeerLoanRepayment`                    | id, **accountId**, paidOn, amount, kind, cashLegOwned  |
 | `wallet_addresses.csv`         | `WalletAddress`                        | id, chain, address, label                              |
 | `linked_identities.csv`        | `UserIdentity` (own SSO identities)    | id, issuer, subject, email, display_name, created_at, last_login_at |
+| `account_holders.csv`          | `account_holder` (own accounts)        | id, **accountId**, **memberId**, created_at            |
 | `shared_resources.csv`         | `SharedResource`                       | id, resourceType, resourceId, sharedWithMemberId       |
 | `bank_connections.csv`         | aggregator (Bourso / TR / Finary / EB) | provider, connectedAt, lastSyncAt, status              |
 | `balance_snapshots.csv`        | `BalanceSnapshot` (only if toggle on)  | date, **accountId**, balance, currency                 |

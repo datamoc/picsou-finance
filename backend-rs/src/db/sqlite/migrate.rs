@@ -50,6 +50,8 @@ const V16_ROADMAP_FEATURES: &str = include_str!("migrations/V16__roadmap_feature
 const V17_HOLDING_CLASSIFICATION_MIX: &str =
     include_str!("migrations/V17__holding_classification_mix.sql");
 
+const V18_ACCOUNT_HOLDER: &str = include_str!("migrations/V18__account_holder.sql");
+
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
 
@@ -232,6 +234,13 @@ pub fn migrations() -> Vec<SqliteMigration> {
             description: "holding classification complex mix",
             sql: V17_HOLDING_CLASSIFICATION_MIX,
             checksum: sha256_checksum(V17_HOLDING_CLASSIFICATION_MIX),
+            mode: MigrationMode::Transactional,
+        },
+        SqliteMigration {
+            version: "18",
+            description: "account holder",
+            sql: V18_ACCOUNT_HOLDER,
+            checksum: sha256_checksum(V18_ACCOUNT_HOLDER),
             mode: MigrationMode::Transactional,
         },
     ]

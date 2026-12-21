@@ -166,7 +166,10 @@ export function AccountsPage() {
   const [showScpiModal, setShowScpiModal] = useState(false)
   const [filter, setFilter] = useState<AssetFilter>('ALL')
   const [reorderMode, setReorderMode] = useState(false)
-  const reorderActive = reorderMode && filter === 'ALL'
+  // Component-local on purpose (ADR 2026-04-05): a remembered filter would hide accounts.
+  const [holderId, setHolderId] = useState<number | null>(null)
+  // A filtered list must not be saved as the whole order.
+  const reorderActive = reorderMode && filter === 'ALL' && holderId === null
   const setDisplayOrder = useSetDisplayOrder()
   const setListCollapsed = useSetListCollapsed()
   const [showClosed, setShowClosed] = useState(false)
@@ -183,12 +186,23 @@ export function AccountsPage() {
       .map((loan) => loan.accountId)),
     [peerLoansOverview.data],
   )
+  const holders = useMemo(() => {
+    const byId = new Map((accounts ?? []).flatMap((a) => a.holders ?? []).map((h) => [h.memberId, h]))
+    return [...byId.values()].sort((a, b) => a.memberId - b.memberId)
+  }, [accounts])
+  const showHolders = holders.length > 1
+  const heldAccounts = useMemo(
+    () => holderId === null || !showHolders
+      ? accounts
+      : accounts?.filter((a) => a.holders?.some((h) => h.memberId === holderId)),
+    [accounts, holderId, showHolders],
+  )
   const visibleAccounts = useMemo(() => {
-    if (!accounts) return accounts
+    if (!heldAccounts) return heldAccounts
     const hideClosed = closedPeerLoanIds.size > 0
       && (filter === 'ALL' || (filter === 'RECEIVABLES' && !showClosed))
-    return hideClosed ? accounts.filter((account) => !closedPeerLoanIds.has(account.id)) : accounts
-  }, [accounts, filter, showClosed, closedPeerLoanIds])
+    return hideClosed ? heldAccounts.filter((account) => !closedPeerLoanIds.has(account.id)) : heldAccounts
+  }, [heldAccounts, filter, showClosed, closedPeerLoanIds])
 
   // The Créances tab shows the member-wide overview in place of the generic summary. The
   // closed toggle only filters the cards: the table keeps every loan so its history stays
@@ -500,7 +514,7 @@ export function AccountsPage() {
               <Plus className="size-4" />
               {addingProperty ? t('property.add.action') : t('accounts.addAccount')}
             </Button>
-            {filter === 'ALL' && (
+            {filter === 'ALL' && holderId === null && (
               <Button
                 onClick={() => setReorderMode((v) => !v)}
                 size="sm"
@@ -648,6 +662,22 @@ export function AccountsPage() {
             </div>
           </ScrollStrip>
 
+          {showHolders && (
+            <div role="group" aria-label={t('accounts.holders.title')} className="flex flex-wrap items-center gap-2">
+              {[{ memberId: null, displayName: t('accounts.holders.all') }, ...holders].map((holder) => (
+                <Button
+                  key={holder.memberId ?? 'all'}
+                  size="sm"
+                  variant={holderId === holder.memberId ? 'secondary' : 'outline'}
+                  aria-pressed={holderId === holder.memberId}
+                  onClick={() => setHolderId(holder.memberId)}
+                >
+                  {holder.displayName}
+                </Button>
+              ))}
+            </div>
+          )}
+
           {showsReceivablesOverview && peerLoansOverview.data && (
             <PeerLoansOverviewCard data={peerLoansOverview.data} />
           )}
@@ -747,7 +777,7 @@ export function AccountsPage() {
             <div key={wallet.id} className={cn('space-y-2', reorderActive && wallet.listCollapsed && 'opacity-60')}>
               {/* Parent wallet card — same column width as regular account cards */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                <AccountCard
+                <AccountCard showHolders={showHolders}
                   account={wallet}
                   closed={closedPeerLoanIds.has(wallet.id)}
                   to={`/accounts/${wallet.id}`}
@@ -821,7 +851,7 @@ export function AccountsPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {displayStandalone.map((account, sIndex) => (
                 <div key={account.id} className={cn('h-full', reorderActive && account.listCollapsed && 'opacity-60')}>
-                  <AccountCard
+                  <AccountCard showHolders={showHolders}
                     account={account}
                     closed={closedPeerLoanIds.has(account.id)}
                     to={`/accounts/${account.id}`}

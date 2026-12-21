@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use super::support::{account, admin_member, now};
 
-const ENTRIES: [&str; 16] = [
+const ENTRIES: [&str; 17] = [
+    "account_holders",
     "account_ownership",
     "accounts",
     "balance_snapshots",
@@ -31,9 +32,10 @@ const ENTRIES: [&str; 16] = [
     "wallet_addresses",
 ];
 
-/// The header rows the Java exporters write.
+/// The header rows the Java exporters write, plus the ones added since.
 fn java_header(name: &str) -> &'static str {
     match name {
+        "account_holders" => "id,account_id,member_id,created_at",
         "account_ownership" => "id,account_id,member_id,share_percent,created_at,updated_at",
         "accounts" => {
             "id,name,type,provider,currency,current_balance,cash_balance,ticker,is_manual,color,external_account_id,last_synced_at,created_at,updated_at"

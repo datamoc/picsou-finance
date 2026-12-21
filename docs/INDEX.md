@@ -109,6 +109,7 @@
 | 2026-12-02 | [Dual-transport MCP (`AUTO`) by default](./decisions/2026-12-02-mcp-auto-dual-transport.md) | Active |
 | 2026-12-03 | [Yomoni assurance-vie sync](./decisions/2026-12-03-yomoni-sync.md) | Proposed |
 | 2026-12-03 | [The transaction hook lives under /mcp, behind the access key](./decisions/2026-12-03-transaction-hook-under-mcp.md) | Active |
+| 2026-12-13 | [Account holders are a label, apart from ownership shares and sharing](./decisions/2026-12-13-account-holders-label.md) | Active |
 
 ## Feature notes
 
@@ -215,6 +216,7 @@
 | Bricks.co sidecar (`bricks-auth`, Camoufox) | 2026-12-02 | [bricks.md](./features/bricks.md) |
 | La Première Brique sidecar (`premiere-brique-auth`, Camoufox) | 2026-12-03 | [la-premiere-brique.md](./features/la-premiere-brique.md) |
 | Precious metals (gold bullion and coins) | 2026-11-06 | [precious-metals.md](./features/precious-metals.md) |
+| Account holders | 2026-12-13 | [account-holders.md](./features/account-holders.md) |
 | Ownership shares | 2026-08-10 | [account-ownership-shares.md](./features/account-ownership-shares.md) |
 | 2FA (TOTP) and Remember Me | 2026-11-04 | [mfa-and-remember-me.md](./features/mfa-and-remember-me.md) |
 | SSO login (OIDC) alongside passwords | 2026-11-04 | [sso-login.md](./features/sso-login.md) |

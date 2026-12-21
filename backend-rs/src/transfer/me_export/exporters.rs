@@ -65,6 +65,21 @@ impl Exporter {
 
 use Kind::{Bool, Date, Dec, Instant, Int, Text};
 
+/// Who the member's own accounts are in the name of.
+const ACCOUNT_HOLDERS: Table = Table {
+    name: "account_holders",
+    columns: &[
+        ("id", Int),
+        ("account_id", Int),
+        ("member_id", Int),
+        ("created_at", Instant),
+    ],
+    scope: Scope::Member,
+    sql: "SELECT h.id, h.account_id, h.member_id, h.created_at \
+          FROM account_holder h JOIN account a ON a.id = h.account_id \
+          WHERE a.member_id = $1 ORDER BY h.id",
+};
+
 const ACCOUNT_OWNERSHIP: Table = Table {
     name: "account_ownership",
     columns: &[
@@ -349,7 +364,8 @@ const WALLET_ADDRESSES: Table = Table {
           FROM wallet_address WHERE member_id = $1 ORDER BY id",
 };
 
-pub const EXPORTERS: [Exporter; 16] = [
+pub const EXPORTERS: [Exporter; 17] = [
+    Exporter::Table(&ACCOUNT_HOLDERS),
     Exporter::Table(&ACCOUNT_OWNERSHIP),
     Exporter::Table(&ACCOUNTS),
     Exporter::Table(&BALANCE_SNAPSHOTS),

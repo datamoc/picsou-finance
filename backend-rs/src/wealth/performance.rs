@@ -432,15 +432,22 @@ async fn get_performance(
     .fetch_all(&state.db)
     .await?;
 
-    let flows: HashMap<NaiveDate, f64> = crate::db::query_as::<FlowRow>(
-        "SELECT date, COALESCE(SUM(CASE \
-                WHEN tx_type = 'DEPOSIT' THEN ABS(amount) \
-                WHEN tx_type = 'WITHDRAWAL' THEN -ABS(amount) \
-                ELSE 0 END), 0) AS net_flow \
+    // SQLite keeps amounts as text: only the `dec_*` functions add them up exactly.
+    let net_flow = if state.db.is_sqlite() {
+        "COALESCE(dec_sum(CASE \
+             WHEN tx_type = 'DEPOSIT' THEN dec_abs(amount) \
+             ELSE dec_neg(dec_abs(amount)) END), '0')"
+    } else {
+        "COALESCE(SUM(CASE \
+             WHEN tx_type = 'DEPOSIT' THEN ABS(amount) \
+             ELSE -ABS(amount) END), 0)"
+    };
+    let flows: HashMap<NaiveDate, f64> = crate::db::query_as::<FlowRow>(&format!(
+        "SELECT date, {net_flow} AS net_flow \
          FROM transaction \
          WHERE account_id = ANY($1) AND date >= $2 AND tx_type IN ('DEPOSIT', 'WITHDRAWAL') \
-         GROUP BY date",
-    )
+         GROUP BY date"
+    ))
     .bind(&account_ids)
     .bind(from)
     .fetch_all(&state.db)

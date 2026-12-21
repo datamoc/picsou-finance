@@ -101,6 +101,8 @@ export const accountsApi = {
     api.post<PropertyValuation>(`/accounts/${id}/valuation/refresh`).then(r => r.data),
   ownership: (id: number) =>
     api.get<Ownership>(`/accounts/${id}/ownership`).then(r => r.data),
+  updateHolders: (id: number, memberIds: number[]) =>
+    api.put<Account>(`/accounts/${id}/holders`, { memberIds }).then(r => r.data),
   updateOwnership: (id: number, data: OwnershipRequest) =>
     api.put<Ownership>(`/accounts/${id}/ownership`, data).then(r => r.data),
 }

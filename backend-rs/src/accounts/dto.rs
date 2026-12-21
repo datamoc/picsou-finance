@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::holders::{self, AccountHolder};
 use crate::db::DbHandle;
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -58,6 +59,9 @@ pub struct AccountResponse {
     #[serde(with = "jdecimal::option")]
     pub share_percent: Option<Decimal>,
     pub is_owner: Option<bool>,
+    /// Whose name the account is in: the owner unless others were named.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub holders: Vec<AccountHolder>,
     pub scpi: Option<ScpiPositionResponse>,
     pub card_nature: Option<CardNature>,
     pub contract: Option<AccountContractResponse>,
@@ -110,6 +114,7 @@ impl AccountResponse {
             list_collapsed: false,
             share_percent: None,
             is_owner: None,
+            holders: Vec::new(),
             scpi: None,
             card_nature: a.card_nature,
             contract: AccountContractResponse::from_account(a),
@@ -741,6 +746,10 @@ pub async fn to_response(
         _ => {}
     }
     response.savings_config = savings_config_of(&mut *conn, account.id).await?;
+    response.holders = holders::of_accounts(&mut *conn, &[account.id])
+        .await?
+        .remove(&account.id)
+        .unwrap_or_default();
     response.tracked_ticker = tracked_fund::tracked_tickers(&mut *conn, &[account])
         .await?
         .remove(&account.id);
@@ -806,6 +815,7 @@ pub async fn to_responses_batch(
     };
     let mut savings_configs = savings_configs_of_accounts(&mut *conn, &all_ids).await?;
     let account_refs: Vec<&Account> = unique.iter().collect();
+    let mut holders = holders::of_accounts(&mut *conn, &all_ids).await?;
     let mut tracked_tickers = tracked_fund::tracked_tickers(&mut *conn, &account_refs).await?;
 
     let mut out = HashMap::with_capacity(unique.len());
@@ -838,6 +848,7 @@ pub async fn to_responses_batch(
             _ => {}
         }
         response.savings_config = savings_configs.remove(&account.id);
+        response.holders = holders.remove(&account.id).unwrap_or_default();
         response.tracked_ticker = tracked_tickers.remove(&account.id);
         out.insert(account.id, response);
     }

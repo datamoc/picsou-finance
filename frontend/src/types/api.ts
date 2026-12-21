@@ -368,6 +368,12 @@ export interface DeletedAccount {
   deletedAt: string
 }
 
+export interface AccountHolder {
+  memberId: number
+  displayName: string
+  avatarColor: string
+}
+
 export interface Account {
   id: number
   name: string
@@ -422,6 +428,8 @@ export interface Account {
   sharePercent?: number | null
   /** Whether the viewer administers the account. Holding a share does not grant write access. */
   isOwner?: boolean | null
+  /** Whose name the account is in: a label only, it grants no access and weighs no total. */
+  holders?: AccountHolder[]
   /** Present only for a SCPI account. */
   scpi?: ScpiPosition | null
   /** Insurer-reported contract figures (a synced assurance-vie); null when the provider reports none. */

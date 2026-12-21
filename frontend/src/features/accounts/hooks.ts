@@ -768,6 +768,15 @@ export function useOwnership(id: number, enabled: boolean = true) {
   })
 }
 
+/** A label only: no total depends on it. */
+export function useUpdateHolders() {
+  return useInvalidatingMutation({
+    mutationFn: ({ id, memberIds }: { id: number; memberIds: number[] }) =>
+      accountsApi.updateHolders(id, memberIds),
+    invalidates: () => [['accounts']],
+  })
+}
+
 /** Changing a split changes every total the member sees, so this invalidates broadly. */
 export function useUpdateOwnership() {
   return useInvalidatingMutation({
