@@ -688,7 +688,7 @@ class CiJobSelectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github/scripts").mkdir(parents=True)
-            (root / ".github/scripts/sidecars.py").write_text(SIDECARS_SCRIPT.read_text(encoding="utf-8"))
+            (root / ".github/scripts/sidecars.py").write_text(SIDECARS_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
             for service, base in (("tr-auth", "chromium"), ("zz-bank-auth", "python")):
                 (root / "services" / service).mkdir(parents=True)
                 (root / "services" / service / "Dockerfile").write_text(
@@ -1068,14 +1068,16 @@ class DesktopManifestTest(unittest.TestCase):
         self.assertIn(f"playwright=={manifest['playwright']}\n",
                       (ROOT / "services/base/requirements-chromium.txt").read_text(encoding="utf-8"))
 
-    def test_every_sidecar_is_listed_and_only_camoufox_ones_are_left_out(self):
+    def test_every_sidecar_is_listed_and_only_the_native_browserless_ones_run_on_the_desktop(self):
         manifest = json.loads(_sidecars("--desktop"))
 
         self.assertEqual([(s["service"], s["base"]) for s in manifest["sidecars"]],
                          [(s["service"], s["base"]) for s in _inventory()])
         for sidecar in manifest["sidecars"]:
             with self.subTest(sidecar=sidecar["service"]):
-                self.assertEqual(sidecar["desktop"], sidecar["base"] != "camoufox")
+                self.assertEqual(sidecar["desktop"], sidecar["service"] in {"bourso-auth", "natixis-auth"})
+                if sidecar["desktop"]:
+                    self.assertEqual(sidecar["base"], "python")
 
     def test_backend_tests_run_on_the_postgres_major_the_desktop_bundles(self):
         major = json.loads(_sidecars("--desktop"))["postgres"]
@@ -1103,13 +1105,13 @@ class DesktopManifestTest(unittest.TestCase):
             with self.subTest(pin=path), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 (root / ".github/scripts").mkdir(parents=True)
-                (root / ".github/scripts/sidecars.py").write_text(SIDECARS_SCRIPT.read_text(encoding="utf-8"))
+                (root / ".github/scripts/sidecars.py").write_text(SIDECARS_SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
                 (root / "services").mkdir()
                 for name, text in {**good, path: broken[path]}.items():
                     (root / name).parent.mkdir(parents=True, exist_ok=True)
-                    (root / name).write_text(text)
+                    (root / name).write_text(text, encoding="utf-8")
                 result = subprocess.run([sys.executable, str(root / ".github/scripts/sidecars.py"), "--desktop"],
-                                        capture_output=True, text=True)
+                                        capture_output=True, text=True, encoding="utf-8")
 
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{path} no longer matches", result.stderr)

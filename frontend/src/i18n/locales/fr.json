@@ -3005,7 +3005,7 @@
     "integrations": {
       "title": "Choisissez vos intégrations",
       "subtitle": "Sélectionnez les services que vous souhaitez connecter. Vous pourrez modifier ces choix à tout moment dans les Paramètres.",
-      "desktopNote": "Version bureau : les connecteurs qui exigent un service annexe (BNP Paribas, BoursoBank, Fortuneo, La Banque Postale, Revolut, Bourse Direct, Trade Republic) ne sont pas encore disponibles.",
+      "desktopNote": "Version bureau : certains connecteurs, qui exigent un service annexe, ne sont pas encore disponibles.",
       "continue": "Continuer",
       "skipAll": "Tout ignorer et configurer plus tard",
       "cards": {

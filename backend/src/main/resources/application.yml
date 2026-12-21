@@ -218,6 +218,8 @@ app:
   secure-cookies: ${SECURE_COOKIES:true}
   # Set by the desktop app (PICSOU_DESKTOP): the setup wizard skips the Security step.
   desktop: ${PICSOU_DESKTOP:false}
+  # The sidecars the desktop app started, comma-separated: the wizard offers only their connectors.
+  desktop-sidecars: ${PICSOU_DESKTOP_SIDECARS:}
   # Strict-Transport-Security. Off by default; one flag controls the header on every response
   # (SPA, /api and the OAuth2 endpoints). Enable only behind a
   # publicly-trusted certificate — see docs/features/docker-deployment.md.

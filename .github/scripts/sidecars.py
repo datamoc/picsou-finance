@@ -78,8 +78,10 @@ def select(every, files):
     ]
 
 
-# Camoufox sidecars need a headful browser (Xvfb in Docker): not in the desktop app v1.
-DESKTOP_EXCLUDED_BASES = {"camoufox"}
+# The sidecars the desktop app runs natively, one Python process each. Only browserless ones
+# (the `python` base) qualify until Playwright runs without Docker (#589); Camoufox ones need a
+# headful browser (Xvfb in Docker). Adding a browserless sidecar here is the only edit it needs.
+DESKTOP_SIDECARS = {"bourso-auth", "natixis-auth"}
 
 
 def _pin(path, pattern):
@@ -97,7 +99,7 @@ def desktop_manifest():
         "python": _pin("services/base/Dockerfile", r"(?m)^FROM python:(\d+\.\d+)-\S+ AS python$"),
         "playwright": _pin("services/base/requirements-chromium.txt", r"(?m)^playwright==(\S+)$"),
         "sidecars": [
-            {"service": s["service"], "base": s["base"], "desktop": s["base"] not in DESKTOP_EXCLUDED_BASES}
+            {"service": s["service"], "base": s["base"], "desktop": s["base"] == "python" and s["service"] in DESKTOP_SIDECARS}
             for s in inventory()
         ],
     }

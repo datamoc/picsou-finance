@@ -1,6 +1,6 @@
 # Feature: Desktop app (Linux and Windows shell)
 
-> Last updated: 2026-11-24 (Windows port, wizard without the Security step, no connector sidecar yet, smaller PostgreSQL)
+> Last updated: 2026-11-24 (Windows port, wizard without the Security step, BoursoBank and Natixis sidecars, smaller PostgreSQL)
 
 ## Context
 
@@ -74,10 +74,36 @@ The shell sets `PICSOU_DESKTOP=true`; `GET /api/setup/status` then returns `desk
   one loopback origin (never subject to CORS), cookies are plain HTTP by design, and the port can
   change between launches, so a stored origin could go stale. The wizard shows 4 steps and
   `/setup/security` redirects to the integrations.
-- **Connectors needing a sidecar are hidden** (BNP Paribas, BoursoBank, Fortuneo, La Banque
-  Postale, Revolut, Bourse Direct, Trade Republic), with a note. The shell starts no sidecar yet
-  (#586); without this the user hit "Sidecar at http://bourso-auth:8001 did not respond". Enable
-  Banking, Finary and crypto exchanges remain. Settings → Integrations is not filtered yet.
+- **Only the connectors whose sidecar the app runs are offered.** `GET /api/setup/status` lists
+  them in `desktopSidecars` (from `PICSOU_DESKTOP_SIDECARS`); the wizard hides every other
+  connector that needs a sidecar, with a note. Without this the user hit "Sidecar at
+  http://bourso-auth:8001 did not respond". Enable Banking, Finary and crypto exchanges are
+  always offered. Settings → Integrations is not filtered yet.
+
+## Sidecars
+
+BoursoBank (`bourso-auth`) and Natixis Interépargne (`natixis-auth`) run as native Python
+processes, no container. Both are browserless FastAPI services on the Docker `python` base.
+
+- **Which ones.** `DESKTOP_SIDECARS` in `.github/scripts/sidecars.py`: a sidecar on the `python`
+  base joins by being added to that set, with no other edit. Chromium and Camoufox sidecars wait
+  for Playwright without Docker (#589).
+- **Runtime.** `fetch_runtime.py` bundles a python-build-standalone CPython of the base
+  Dockerfile's minor (checked against the release's `SHA256SUMS`), installs
+  `services/base/requirements.txt` into it, copies the shared packages to `runtime/sidecars/lib`
+  and, per sidecar, exactly the files its Dockerfile `COPY`s. `runtime/sidecars/sidecars.json`
+  lists the names for the shell. About 155 MB unpacked (the installer compresses it).
+- **Start.** After PostgreSQL and before the backend, one `python -m uvicorn main:app` per
+  sidecar, on `127.0.0.1` and a free port, with `PYTHONPATH` on the shared packages. The backend
+  gets each address through the variable it already reads (`BOURSO_AUTH_URL`,
+  `NATIXIS_AUTH_URL`), so `SidecarBaseUrl` validates a loopback URL as usual.
+- **Shared key.** The shell generates `secrets/sidecar_api_key` once and gives the same
+  `APP_SIDECAR_API_KEY` to the sidecars and the backend: a sidecar answers nothing but `/health`
+  without it (401 otherwise, checked).
+- **Cost.** About 50 MB of working set per sidecar, resident for the life of the app (the
+  idle-cost trade-off of starting them eagerly; starting them on demand is #589). Logs:
+  `logs/sidecar-<name>.log`. On Windows they join the same job object as the other children.
+- **Not verified.** A real bank login, which needs the user's own credentials.
 
 ## Technical choices
 

@@ -111,18 +111,18 @@ const CATALOG: CatalogEntry[] = [
 ]
 
 /**
- * Connectors that run through a companion service (a Docker sidecar). The desktop app starts
- * none yet (#586), so it does not offer them.
+ * The sidecar behind each connector that has one. The desktop app starts only some of them
+ * (#586) and lists those in the setup status: the others are not offered there.
  */
-const SIDECAR_KEYS: IntegrationKey[] = [
-  'bnp',
-  'boursobank',
-  'fortuneo',
-  'lbp',
-  'revolut',
-  'boursedirect',
-  'traderepublic',
-]
+const SIDECAR_OF: Partial<Record<IntegrationKey, string>> = {
+  bnp: 'bnp-auth',
+  boursobank: 'bourso-auth',
+  fortuneo: 'fortuneo-auth',
+  lbp: 'lbp-auth',
+  revolut: 'revolut-auth',
+  boursedirect: 'bourse-direct-auth',
+  traderepublic: 'tr-auth',
+}
 
 const CATEGORIES: CategoryKey[] = ['all', 'banks', 'brokerage', 'wealth']
 
@@ -140,9 +140,16 @@ export function SetupStepIntegrations() {
 
   const { data: status } = useSetupStatus()
   const desktop = status?.desktop === true
+  const available = status?.desktopSidecars
   const catalog = useMemo(
-    () => (desktop ? CATALOG.filter((c) => !SIDECAR_KEYS.includes(c.key)) : CATALOG),
-    [desktop],
+    () =>
+      desktop
+        ? CATALOG.filter((c) => {
+            const sidecar = SIDECAR_OF[c.key]
+            return !sidecar || (available ?? []).includes(sidecar)
+          })
+        : CATALOG,
+    [desktop, available],
   )
 
   const selected = useSetupFlowStore((s) => s.selectedIntegrations)

@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,10 @@ public class SetupService {
     @Value("${app.desktop:false}")
     private boolean desktop;
 
+    /** The sidecars the desktop app started (comma-separated names); empty elsewhere. */
+    @Value("${app.desktop-sidecars:}")
+    private String desktopSidecars = "";
+
     public SetupService(AppSettingRepository settingRepository,
                         AppUserRepository userRepository,
                         FamilyMemberRepository memberRepository,
@@ -87,7 +92,14 @@ public class SetupService {
         }
         return new SetupStatusResponse(state, state != SetupState.COMPLETE, integrations,
             new SetupSsoInfo(ssoProperties.enabled(), ssoProperties.providerName(), ssoProperties.adminGroupConfigured()),
-            desktop);
+            desktop, desktopSidecarNames());
+    }
+
+    private List<String> desktopSidecarNames() {
+        return Arrays.stream(desktopSidecars.split(","))
+            .map(String::trim)
+            .filter(name -> !name.isEmpty())
+            .toList();
     }
 
     public SetupState currentState() {

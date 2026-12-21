@@ -45,10 +45,12 @@ Measured on `release/1.3.0`, the parts that make this possible already exist:
    build will call it at build time (#587 wires it in); there is no copied list to keep in sync.
    A pin that moves to a shape the script does not recognise makes the script exit non-zero, and
    `DesktopManifestTest` fails in CI, instead of a stale version shipping.
-4. **v1 connectors: the `python` and `chromium` sidecars.** Camoufox sidecars are left out
-   (`desktop: false`): AMEX needs a headful browser, which Docker hides behind Xvfb and a desktop
-   would show as a visible window. A new sidecar on one of the first two bases joins the desktop
-   app with no change.
+4. **v1 connectors: browserless `python` sidecars, chosen one by one.** The Windows build runs
+   BoursoBank and Natixis (`DESKTOP_SIDECARS` in `sidecars.py`), as native processes on a
+   python-build-standalone CPython. A browserless sidecar joins by being added to that set.
+   Chromium sidecars wait for Playwright without Docker (#589). Camoufox sidecars stay out: AMEX
+   needs a headful browser, which Docker hides behind Xvfb and a desktop would show as a visible
+   window.
 5. **No browser-service.** One shared `PLAYWRIGHT_BROWSERS_PATH` already gives one Chromium on
    disk. The `browser-service` of #242 (merged only on `1.1.0-leg`) is not needed.
 6. **Secrets stay files.** 0600 files in the OS app-data folder, through the existing
@@ -139,7 +141,8 @@ shell's Picsou knowledge to the list of bases it supports.
 - The frontend must render in WebKitGTK and WKWebView, not only in Chromium-based browsers.
 - AMEX, BNP Paribas and Revolut are not available in the desktop app v1.
 - Sidecar code must run on macOS and Windows, which CI does not test today (#586). On the
-  Windows build, the connectors that need a sidecar are hidden in the setup wizard until then.
+  Windows build, only the connectors whose sidecar the app runs are offered in the setup wizard
+  (BoursoBank and Natixis), each sidecar costing about 50 MB while the app runs.
 
 ## Consequences
 

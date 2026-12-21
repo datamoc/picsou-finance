@@ -16,6 +16,8 @@ export interface SetupStatus {
   sso?: SetupSsoInfo
   // Optional: absent from older backends. The desktop app skips the Security step.
   desktop?: boolean
+  // The sidecars the desktop app started; only their connectors are offered there.
+  desktopSidecars?: string[]
 }
 
 export interface SetupAdminRequest {

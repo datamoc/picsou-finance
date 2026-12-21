@@ -40,6 +40,21 @@ impl Layout {
     fn cluster(&self) -> PathBuf {
         self.data.join("postgres")
     }
+    /// The CPython `fetch_runtime.py` bundled for the sidecars.
+    fn python(&self) -> PathBuf {
+        let python = self.runtime.join("python");
+        if cfg!(windows) { python.join("python.exe") } else { python.join("bin").join("python3") }
+    }
+    fn sidecars(&self) -> PathBuf {
+        self.runtime.join("sidecars")
+    }
+    /// The sidecars this build bundles (`sidecars/sidecars.json`); none when the file is absent.
+    fn sidecar_names(&self) -> Vec<String> {
+        fs::read_to_string(self.sidecars().join("sidecars.json"))
+            .ok()
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default()
+    }
     fn secrets(&self) -> PathBuf {
         self.data.join("secrets")
     }
@@ -57,6 +72,7 @@ impl Layout {
 pub struct Stack {
     postgres: Option<Child>,
     backend: Option<Child>,
+    sidecars: Vec<Child>,
     stopping: bool,
 }
 
@@ -165,6 +181,25 @@ pub fn start(layout: &Layout, stack: &Shared) -> Result<String, String> {
     });
     wait_until(ready, "PostgreSQL", stack, |s| &mut s.postgres)?;
 
+    // The sidecars start before the backend, which is given their addresses and the shared key.
+    let sidecar_key = secret(&secrets.join("sidecar_api_key")).map_err(|e| format!("sidecar key: {e}"))?;
+    let mut sidecars = Vec::new();
+    for name in layout.sidecar_names() {
+        let sidecar_port = free_port().map_err(|e| format!("no free port: {e}"))?;
+        let log = || layout.log(&format!("sidecar-{name}.log")).map_err(|e| e.to_string());
+        let mut sidecar = child(layout.python(), Signal::Terminate);
+        sidecar
+            .current_dir(layout.sidecars().join(&name))
+            .args(["-m", "uvicorn", "main:app", "--host", LOOPBACK, "--port", &sidecar_port.to_string()])
+            .envs(sidecar_env(layout, &sidecar_key))
+            .stdin(Stdio::null())
+            .stdout(log()?)
+            .stderr(log()?);
+        let sidecar = launch(sidecar).map_err(|e| format!("the {name} sidecar did not start: {e}"))?;
+        keep_sidecar(stack, sidecar)?;
+        sidecars.push((name, sidecar_port));
+    }
+
     let port = preferred_port(&layout.data.join("desktop-port")).map_err(|e| format!("no free port: {e}"))?;
     let mut backend = child(layout.exe("jre", "java"), Signal::Terminate);
     backend
@@ -172,7 +207,7 @@ pub fn start(layout: &Layout, stack: &Shared) -> Result<String, String> {
         // read it from settings if users hit OutOfMemoryError in backend.log.
         .args(["-Xmx384m", "-XX:+UseSerialGC", "-jar"])
         .arg(layout.runtime.join("app.jar"))
-        .envs(backend_env(layout, db_port, port, &password))
+        .envs(backend_env(layout, db_port, port, &password, &sidecars, &sidecar_key))
         .stdin(Stdio::null())
         .stdout(layout.log("backend.log").map_err(|e| e.to_string())?)
         .stderr(layout.log("backend.log").map_err(|e| e.to_string())?);
@@ -205,9 +240,41 @@ pub fn postgres_settings() -> Vec<String> {
     .to_vec()
 }
 
-/// The backend's environment: loopback only, plain HTTP cookies, data under the app-data folder.
-pub fn backend_env(layout: &Layout, db_port: u16, port: u16, password: &str) -> Vec<(String, String)> {
+/// A sidecar's environment: the Docker base image's variables, the shared packages on the path,
+/// and the key the backend must send (a sidecar refuses to answer without it).
+pub fn sidecar_env(layout: &Layout, key: &str) -> Vec<(String, String)> {
+    [
+        ("PYTHONPATH", layout.sidecars().join("lib").to_string_lossy().into_owned()),
+        ("PYTHONDONTWRITEBYTECODE", "1".to_owned()),
+        ("PYTHONUNBUFFERED", "1".to_owned()),
+        ("PICSOU_SIDECAR_BASE", "sidecar-python".to_owned()),
+        ("APP_SIDECAR_API_KEY", key.to_owned()),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect()
+}
+
+/// The environment variable the backend reads a sidecar's URL from: `bourso-auth` is `BOURSO_AUTH_URL`.
+fn sidecar_url_variable(name: &str) -> String {
+    format!("{}_URL", name.to_uppercase().replace('-', "_"))
+}
+
+/// The backend's environment: loopback only, plain HTTP cookies, data under the app-data folder,
+/// the address of each sidecar it can reach and the key they share.
+pub fn backend_env(
+    layout: &Layout,
+    db_port: u16,
+    port: u16,
+    password: &str,
+    sidecars: &[(String, u16)],
+    sidecar_key: &str,
+) -> Vec<(String, String)> {
     let path = |p: PathBuf| p.to_string_lossy().into_owned();
+    let sidecar_vars = sidecars
+        .iter()
+        .map(|(name, sidecar_port)| (sidecar_url_variable(name), format!("http://{LOOPBACK}:{sidecar_port}")));
+    let names = sidecars.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(",");
     [
         ("SERVER_ADDRESS", LOOPBACK.to_owned()),
         ("SERVER_PORT", port.to_string()),
@@ -226,20 +293,27 @@ pub fn backend_env(layout: &Layout, db_port: u16, port: u16, password: &str) -> 
         ("SECURE_COOKIES", "false".to_owned()),
         ("APP_STARTUP_SYNC_ENABLED", "false".to_owned()),
         ("PICSOU_DESKTOP", "true".to_owned()),
+        ("PICSOU_DESKTOP_SIDECARS", names),
+        ("APP_SIDECAR_API_KEY", sidecar_key.to_owned()),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v))
+    .chain(sidecar_vars)
     .collect()
 }
 
-/// Stops the backend, then PostgreSQL with a fast shutdown, so the next start needs no recovery.
+/// Stops the backend, the sidecars, then PostgreSQL with a fast shutdown, so the next start needs
+/// no recovery.
 pub fn stop(stack: &Shared) {
-    let (backend, postgres) = {
+    let (backend, sidecars, postgres) = {
         let mut s = stack.lock().unwrap_or_else(|e| e.into_inner());
         s.stopping = true;
-        (s.backend.take(), s.postgres.take())
+        (s.backend.take(), std::mem::take(&mut s.sidecars), s.postgres.take())
     };
     if let Some(child) = backend {
+        end(child, Signal::Terminate);
+    }
+    for child in sidecars {
         end(child, Signal::Terminate);
     }
     if let Some(child) = postgres {
@@ -257,6 +331,18 @@ fn keep(stack: &Shared, child: Child, signal: Signal, slot: impl FnOnce(&mut Sta
         return Err("Picsou is quitting".to_owned());
     }
     *slot(&mut s) = Some(child);
+    Ok(())
+}
+
+/// Like `keep`, for a sidecar: there are several.
+fn keep_sidecar(stack: &Shared, child: Child) -> Result<(), String> {
+    let mut s = stack.lock().unwrap_or_else(|e| e.into_inner());
+    if s.stopping {
+        drop(s);
+        end(child, Signal::Terminate);
+        return Err("Picsou is quitting".to_owned());
+    }
+    s.sidecars.push(child);
     Ok(())
 }
 
@@ -445,7 +531,9 @@ mod tests {
     #[test]
     fn the_backend_binds_loopback_and_keeps_its_data_in_the_app_folder() {
         let root = PathBuf::from("/picsou");
-        let env: std::collections::HashMap<_, _> = backend_env(&layout(&root), 5433, 8123, "pw").into_iter().collect();
+        let sidecars = [("bourso-auth".to_owned(), 9001), ("natixis-auth".to_owned(), 9002)];
+        let env: std::collections::HashMap<_, _> =
+            backend_env(&layout(&root), 5433, 8123, "pw", &sidecars, "key").into_iter().collect();
 
         assert_eq!(env["SERVER_ADDRESS"], "127.0.0.1");
         assert_eq!(env["SERVER_PORT"], "8123");
@@ -456,6 +544,11 @@ mod tests {
         assert_eq!(env["SECURE_COOKIES"], "false");
         assert_eq!(env["APP_STARTUP_SYNC_ENABLED"], "false");
         assert_eq!(env["SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE"], "1");
+        // Each sidecar is reached on loopback at its own port, through the variable the backend reads.
+        assert_eq!(env["BOURSO_AUTH_URL"], "http://127.0.0.1:9001");
+        assert_eq!(env["NATIXIS_AUTH_URL"], "http://127.0.0.1:9002");
+        assert_eq!(env["PICSOU_DESKTOP_SIDECARS"], "bourso-auth,natixis-auth");
+        assert_eq!(env["APP_SIDECAR_API_KEY"], "key");
         assert!(env.values().all(|v| !v.contains("0.0.0.0") && !v.starts_with("/data")));
     }
 
